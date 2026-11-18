@@ -333,8 +333,8 @@ More optional row fields, each ignored when invalid and by older hosts:
   `progressMarkerStyle: "lit"` (with a ghost track) instead lights the track up to the marker and draws a faint
   cap only where the fill already covers it.
 - `valueSegments: [{ text, color? }]` (up to 6) colors columns of the value; their texts joined by single
-  spaces must equal `value`. Columns are right-aligned across the panel's meter rows, and separately across
-  its plain rows, when those rows share the same number of columns.
+  spaces must equal `value`. Columns are right-aligned across the panel's meter rows, and across its plain
+  rows that have the same number of columns.
 - `heading: true` renders a section heading inside the panel: the label, a rule (`ruleColor`) across the
   free width, then the value.
 - `sparkline: [0–1 | null, …]` (2–96 values, oldest first) draws a history in the meter column instead of a

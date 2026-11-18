@@ -3,6 +3,7 @@
 ## Unreleased (bromoket fork)
 
 - Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). Named truecolor themes only; roles remain the fallback. Color-only row changes now trigger a redraw.
+- Align plain contributed rows per column count, so differently shaped rows in one panel each line up with their own kind.
 - Add `progressMarkerStyle: "lit"`: the ghost track is lit up to the marker, with a faint cap only where the fill covers it.
 - Add `sparkline` rows for contributed panels: a history drawn in the meter column, aligned with bars and colored by level.
 - Add rich meter options for contributed rows: `progressShape: "half"`, `progressTrack: "ghost"`, `progressMarker`, aligned colored `valueSegments`, and `heading` rows with `ruleColor`. Built-in meters are unchanged unless the new user setting `sidebarMeters: "gradient"` is chosen, which restyles the Context meter.

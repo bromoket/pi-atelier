@@ -1731,15 +1731,20 @@ export function renderSidebarLines(
 			panel.keyValues?.filter(
 				(row) => row.progress === undefined && row.sparkline === undefined && !row.heading,
 			) ?? [];
-		const plainCounts = new Set(
+		// Plain rows align per column count: rows with the same number of value columns share widths.
+		const plainWidthsByCount = new Map<number, number[]>();
+		for (const count of new Set(
 			plain.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
-		);
-		const plainWidths =
-			plainCounts.size === 1 && plain.length > 1
-				? Array.from({ length: [...plainCounts][0] ?? 0 }, (_, index) =>
-						Math.max(0, ...plain.map((row) => visibleWidth(row.valueSegments?.[index]?.text ?? ""))),
-					)
-				: undefined;
+		)) {
+			const group = plain.filter((row) => row.valueSegments?.length === count);
+			if (group.length < 2) continue;
+			plainWidthsByCount.set(
+				count,
+				Array.from({ length: count }, (_, index) =>
+					Math.max(0, ...group.map((row) => visibleWidth(row.valueSegments?.[index]?.text ?? ""))),
+				),
+			);
+		}
 		const segmentsOf = (row: SidebarPanelKeyValueRow, aligned: boolean): Segments | undefined => {
 			if (!row.valueSegments) return undefined;
 			const widths =
@@ -1747,7 +1752,7 @@ export function renderSidebarLines(
 					? undefined
 					: row.progress !== undefined || row.sparkline !== undefined
 						? segmentWidths
-						: plainWidths;
+						: plainWidthsByCount.get(row.valueSegments.length);
 			return {
 				parts: row.valueSegments.map((part) => ({ text: part.text, color: parseHexColor(part.color) })),
 				...(widths && row.valueSegments.length === widths.length ? { widths } : {}),
