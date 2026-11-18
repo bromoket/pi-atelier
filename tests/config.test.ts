@@ -72,6 +72,18 @@ describe("configuration validation", () => {
 		).toBe("minimal");
 	});
 
+	it("parses the user-only sidebar meters", () => {
+		expect(DEFAULT_CONFIG.sidebarMeters).toBe("classic");
+		expect(validateConfig({ sidebarMeters: "gradient" }).config.sidebarMeters).toBe("gradient");
+		const invalid = validateConfig({ sidebarMeters: "rainbow" });
+		expect(invalid.config.sidebarMeters).toBe("classic");
+		expect(invalid.warnings).toContain("Unknown sidebarMeters: rainbow");
+		expect(
+			resolveConfig({ user: { sidebarMeters: "gradient" }, project: { sidebarMeters: "classic" } }).config
+				.sidebarMeters,
+		).toBe("gradient");
+	});
+
 	it("keeps legacy Sidebar visibility compatible when no authoritative layout is present", () => {
 		const result = validateConfig({ showSidebarAgent: false, showSidebarTodos: false });
 		expect(result.config.sidebarPanelLayout.find((entry) => entry.id === "agent")?.visible).toBe(false);

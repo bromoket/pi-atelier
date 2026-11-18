@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPalette, gradientRgb, parseHexColor } from "../src/palette.js";
+import { createPalette, gradientRgb, mixRgb, parseHexColor } from "../src/palette.js";
 
 describe("contributor colors", () => {
 	it("parses only #rrggbb", () => {
@@ -32,5 +32,11 @@ describe("contributor colors", () => {
 			"38;2;1;2;3",
 		);
 		expect(createPalette(theme, false).paintColor([1, 2, 3], "accent", "x")).not.toContain("38;2");
+	});
+
+	it("mixes a color toward a base", () => {
+		expect(mixRgb([0, 255, 0], [26, 29, 36], 0)).toEqual([26, 29, 36]);
+		expect(mixRgb([0, 255, 0], [26, 29, 36], 1)).toEqual([0, 255, 0]);
+		expect(mixRgb([0, 255, 0], [26, 29, 36], 0.28)).toEqual([19, 92, 26]);
 	});
 });

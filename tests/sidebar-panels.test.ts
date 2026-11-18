@@ -95,6 +95,74 @@ describe("sidebar contribution protocol", () => {
 		]);
 	});
 
+	it("keeps valid meter options, value columns and headings; drops invalid ones without losing rows", () => {
+		const registry = disposeAfterTest(createSidebarPanelRegistry());
+		registry.handleEvent(
+			registration("vendor", 1, {
+				id: "vendor:limits",
+				title: "Limits",
+				rows: ["fallback"],
+				keyValues: [
+					{
+						label: "Claude",
+						value: "⚡1 12m",
+						heading: true,
+						ruleColor: "#D97757",
+						valueSegments: [{ text: "⚡1", color: "#FFD75F" }, { text: "12m" }],
+					},
+					{
+						label: "5h",
+						value: "53% 2h11m",
+						progress: 0.53,
+						progressTrack: "ghost",
+						progressShape: "half",
+						progressMarker: 0.25,
+						valueSegments: [{ text: " 53% ", color: "#ffbf00" }, { text: "2h11m" }],
+					},
+					{
+						label: "7d",
+						value: "1% 4d",
+						progress: 0.01,
+						progressTrack: "solid",
+						progressShape: "round",
+						progressMarker: 1.5,
+						heading: "yes",
+						ruleColor: "red",
+						valueSegments: [{ text: "1%" }, { text: "5d" }],
+					},
+					{
+						label: "1mo",
+						value: "9% 3d",
+						progressMarker: Number.NaN,
+						valueSegments: [{ text: "9%", color: "#zzzzzz" }, { text: "3d" }],
+					},
+					{ label: "x", value: "y", valueSegments: Array.from({ length: 7 }, () => ({ text: "y" })) },
+				],
+			}),
+		);
+		expect(registry.get("vendor:limits")?.keyValues).toEqual([
+			{
+				label: "Claude",
+				value: "⚡1 12m",
+				heading: true,
+				ruleColor: "#d97757",
+				valueSegments: [{ text: "⚡1", color: "#ffd75f" }, { text: "12m" }],
+			},
+			{
+				label: "5h",
+				value: "53% 2h11m",
+				progress: 0.53,
+				progressTrack: "ghost",
+				progressShape: "half",
+				progressMarker: 0.25,
+				valueSegments: [{ text: "53%", color: "#ffbf00" }, { text: "2h11m" }],
+			},
+			{ label: "7d", value: "1% 4d", progress: 0.01 },
+			{ label: "1mo", value: "9% 3d" },
+			{ label: "x", value: "y" },
+		]);
+	});
+
 	it("detects color-only changes on plain rows", () => {
 		const { events } = eventTransport();
 		const panel = (color: string) => ({

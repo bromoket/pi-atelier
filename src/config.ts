@@ -46,6 +46,7 @@ export const DEFAULT_CONFIG: AtelierConfig = {
 	showSidebarOnStartup: true,
 	sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 	sidebarStyle: "framed",
+	sidebarMeters: "classic",
 	sidebarPanelLayout: cloneLayout(DEFAULT_SIDEBAR_PANEL_LAYOUT),
 	completionNotifications: true,
 	showFooter: true,
@@ -79,6 +80,7 @@ const USER_ONLY_KEYS: ReadonlySet<string> = new Set([
 	"showSidebarOnStartup",
 	"sidebarWidth",
 	"sidebarStyle",
+	"sidebarMeters",
 	"completionNotifications",
 	"nerdFont",
 	"showFooter",
@@ -384,6 +386,12 @@ function applyNonDisplay(
 		if (style === "framed" || style === "minimal") {
 			if (userLayer) config.sidebarStyle = style;
 		} else warnings.push(invalidEnum("sidebarStyle", style));
+	}
+	if ("sidebarMeters" in input) {
+		const meters = input.sidebarMeters;
+		if (meters === "classic" || meters === "gradient") {
+			if (userLayer) config.sidebarMeters = meters;
+		} else warnings.push(invalidEnum("sidebarMeters", meters));
 	}
 	if ("sidebarWidth" in input) {
 		const width = input.sidebarWidth;

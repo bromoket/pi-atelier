@@ -15,6 +15,7 @@ import {
 	type AtelierPalette,
 	createPalette,
 	gradientRgb,
+	mixRgb,
 	type PaletteRole,
 	parseHexColor,
 	type Rgb,
@@ -28,7 +29,11 @@ import {
 	type RunActivitySnapshot,
 	type ToolActivity,
 } from "./run-activity.js";
-import { isBuiltinSidebarPanelId, type SidebarPanelData } from "./sidebar-panels.js";
+import {
+	isBuiltinSidebarPanelId,
+	type SidebarPanelData,
+	type SidebarPanelKeyValueRow,
+} from "./sidebar-panels.js";
 import { formatAge, formatRecapCost, type SessionRecapView } from "./session-recap.js";
 import { createSplitPaneController, type SidebarMode, type SidebarStatus } from "./split-pane.js";
 import { createInertAtelierState } from "./state.js";
@@ -244,13 +249,18 @@ function labeledRow(
 	palette: AtelierPalette,
 	role: PaletteRole = "primary",
 	labelRole: PaletteRole = "muted",
-	progress?: { fraction: number; style: SidebarStyle; gradient?: readonly Rgb[] },
+	progress?: MeterOptions,
 	colors: { label?: Rgb | undefined; value?: Rgb | undefined } = {},
 	/** Shared label/value widths so a panel's meters start and end in the same columns. */
 	columns?: { label: number; value: number },
+	/** Colored value columns, padded to shared widths; the plain value is the fallback. */
+	segments?: Segments,
 ): string {
 	const left = truncateToWidth(label, Math.min(LABEL_COLUMN_WIDTH, Math.max(0, width - 8)), "…");
-	const right = truncateToWidth(value, Math.max(0, width - visibleWidth(left) - 1), "…");
+	const columnText = segments ? alignedSegments(segments) : undefined;
+	const room = Math.max(0, width - visibleWidth(left) - 1);
+	const segmented = columnText !== undefined && visibleWidth(columnText) <= room;
+	const right = segmented ? columnText : truncateToWidth(value, room, "…");
 	let meterWidth = width - visibleWidth(left) - visibleWidth(right) - 2;
 	let labelPad = "";
 	let valuePad = "";
@@ -266,15 +276,72 @@ function labeledRow(
 		}
 	}
 	const paintedLeft = palette.paintColor(colors.label, labelRole, left) + labelPad;
-	const paintedRight = valuePad + palette.paintColor(colors.value, role, right);
+	const paintedRight =
+		valuePad +
+		(segmented && segments
+			? paintSegments(segments, palette, colors.value, role)
+			: palette.paintColor(colors.value, role, right));
 	if (progress !== undefined && meterWidth >= 4) {
-		return `${paintedLeft} ${progressMeter(progress.fraction * 100, meterWidth, palette, role, progress.style, progress.gradient)} ${paintedRight}`;
+		return `${paintedLeft} ${progressMeter(progress, meterWidth, palette, role)} ${paintedRight}`;
 	}
 	return truncateToWidth(
 		`${paintedLeft}${" ".repeat(Math.max(1, width - visibleWidth(left) - visibleWidth(right)))}${paintedRight}`,
 		width,
 		"",
 	);
+}
+
+type Segments = { parts: readonly { text: string; color?: Rgb | undefined }[]; widths?: readonly number[] };
+
+/** Value columns, each right-aligned to its shared width and separated by one space. */
+function alignedSegments(segments: Segments): string {
+	return segments.parts
+		.map(
+			(part, index) =>
+				" ".repeat(Math.max(0, (segments.widths?.[index] ?? 0) - visibleWidth(part.text))) + part.text,
+		)
+		.join(" ");
+}
+
+function paintSegments(
+	segments: Segments,
+	palette: AtelierPalette,
+	fallback: Rgb | undefined,
+	role: PaletteRole,
+): string {
+	return segments.parts
+		.map(
+			(part, index) =>
+				" ".repeat(Math.max(0, (segments.widths?.[index] ?? 0) - visibleWidth(part.text))) +
+				palette.paintColor(part.color ?? fallback, role, part.text),
+		)
+		.join(" ");
+}
+
+/** A section heading: the label, a rule across the free width, then the value. */
+function headingRow(
+	label: string,
+	value: string,
+	width: number,
+	palette: AtelierPalette,
+	roles: { label: PaletteRole; value: PaletteRole },
+	colors: { label?: Rgb | undefined; value?: Rgb | undefined; rule?: Rgb | undefined },
+	segments?: Segments,
+): string {
+	const left = truncateToWidth(label, Math.max(0, width - 2), "…");
+	const columnText = segments ? alignedSegments(segments) : undefined;
+	const room = Math.max(0, width - visibleWidth(left) - 3);
+	const segmented = columnText !== undefined && visibleWidth(columnText) <= room;
+	const right = segmented ? (columnText ?? "") : truncateToWidth(value, room, "…");
+	const ruleWidth = width - visibleWidth(left) - visibleWidth(right) - (right ? 2 : 1);
+	if (ruleWidth < 1)
+		return labeledRow(label, value, width, palette, roles.value, roles.label, undefined, colors);
+	const paintedRight =
+		segmented && segments
+			? paintSegments(segments, palette, colors.value, roles.value)
+			: palette.paintColor(colors.value, roles.value, right);
+	const rule = palette.paintColor(colors.rule, "dim", "─".repeat(ruleWidth));
+	return `${palette.paintColor(colors.label, roles.label, left)} ${rule}${right ? ` ${paintedRight}` : ""}`;
 }
 
 /** Validated `#rrggbb` stops to RGB (sanitization already rejected invalid lists). */
@@ -288,31 +355,92 @@ const METER_GLYPHS: Record<SidebarStyle, { full: string; partial: string; track:
 	minimal: { full: "━", partial: "╸", track: "─" },
 };
 
+export interface MeterOptions {
+	fraction: number;
+	style: SidebarStyle;
+	gradient?: readonly Rgb[];
+	track?: "ghost";
+	shape?: "half";
+	marker?: number;
+}
+
+/** Lower-half blocks keep stacked meters apart; the quadrant is the half-cell step without truecolor. */
+const HALF_GLYPHS = { full: "▄", partial: "▖", track: "▄" } as const;
+/** The `gradient` meter scale: green (0 %) through yellow to red (100 %). */
+const USAGE_GRADIENT: readonly Rgb[] = [
+	[0, 255, 0],
+	[255, 255, 0],
+	[255, 0, 0],
+];
+/** Ghost tracks darken the gradient toward this base. */
+const GHOST_BASE: Rgb = [26, 29, 36];
+const GHOST_STRENGTH = 0.28;
+const MARKER_COLOR: Rgb = [214, 218, 226];
+/** Eighth steps; the boundary cell blends fill and track colors instead of a partial glyph. */
+const BLEND_STEPS = 8;
+
 function progressMeter(
-	percent: number,
+	meter: MeterOptions,
 	meterWidth: number,
 	palette: AtelierPalette,
 	role: PaletteRole,
-	style: SidebarStyle,
-	gradient?: readonly Rgb[],
 ): string {
-	const glyphs = METER_GLYPHS[style];
-	const steps = glyphs.partial.length + 1;
+	const percent = meter.fraction * 100;
+	const gradient =
+		meter.gradient && meter.gradient.length >= 2 && palette.tinted ? meter.gradient : undefined;
+	const ghostTrack = gradient !== undefined && meter.track === "ghost";
+	const half = meter.shape === "half";
+	const glyphs = half ? HALF_GLYPHS : METER_GLYPHS[meter.style];
+	// A half-height meter over a ghost track blends its boundary cell; other meters use partial glyphs.
+	const blended = half && ghostTrack;
+	const steps = blended ? BLEND_STEPS : glyphs.partial.length + 1;
 	const units = Math.min(
 		meterWidth * steps,
 		Math.max(percent > 0 ? 1 : 0, Math.round((percent * meterWidth * steps) / 100)),
 	);
 	const full = Math.floor(units / steps);
 	const partial = units % steps;
-	const fill = glyphs.full.repeat(full) + (partial ? (glyphs.partial[partial - 1] ?? "") : "");
-	const track = palette.paint("dim", glyphs.track.repeat(meterWidth - full - (partial ? 1 : 0)));
-	if (!gradient || gradient.length < 2 || !palette.tinted) return `${palette.paint(role, fill)}${track}`;
-	// Each filled cell takes the color at its own position on the whole track.
-	let painted = "";
-	for (const [cell, glyph] of Array.from(fill).entries()) {
-		painted += palette.paintColor(gradientRgb(gradient, (cell + 0.5) / meterWidth), role, glyph);
+	const markerCell =
+		meter.marker === undefined ? -1 : Math.min(meterWidth - 1, Math.floor(meter.marker * meterWidth));
+	if (!gradient && markerCell < 0 && meter.shape === undefined) {
+		const fill = glyphs.full.repeat(full) + (partial ? (glyphs.partial[partial - 1] ?? "") : "");
+		return `${palette.paint(role, fill)}${palette.paint("dim", glyphs.track.repeat(meterWidth - full - (partial ? 1 : 0)))}`;
 	}
-	return `${painted}${track}`;
+	const trackGlyph = ghostTrack && !half && meter.style === "framed" ? "█" : glyphs.track;
+	let painted = "";
+	for (let cell = 0; cell < meterWidth; cell++) {
+		const color = gradient ? gradientRgb(gradient, (cell + 0.5) / meterWidth) : undefined;
+		const ghost = ghostTrack && color ? mixRgb(color, GHOST_BASE, GHOST_STRENGTH) : undefined;
+		// What this cell shows without a marker: fill, boundary, or track.
+		let glyph: string;
+		let cellColor: Rgb | undefined;
+		let cellRole: PaletteRole = role;
+		if (cell < full) {
+			glyph = glyphs.full;
+			cellColor = color;
+		} else if (cell === full && partial > 0) {
+			if (blended && color && ghost) {
+				glyph = glyphs.full;
+				cellColor = mixRgb(color, ghost, partial / steps);
+			} else {
+				glyph = glyphs.partial[partial - 1] ?? "";
+				cellColor = color;
+			}
+		} else {
+			glyph = trackGlyph;
+			cellColor = ghost;
+			cellRole = "dim";
+		}
+		if (cell !== markerCell) {
+			painted += cellColor ? palette.paintColor(cellColor, cellRole, glyph) : palette.paint(cellRole, glyph);
+		} else if (half && cellColor && palette.tinted) {
+			// A cap on top of the bar: the upper half is the marker, the lower half keeps the bar's color.
+			painted += palette.paintColors(MARKER_COLOR, cellColor, "muted", "▀");
+		} else {
+			painted += palette.paint(cell < full ? "primary" : "muted", "│");
+		}
+	}
+	return painted;
 }
 
 /** The run time, with the "last run" or "Turn N" context that leads it when there is room. */
@@ -524,16 +652,26 @@ function contextSection(
 	const percent = Math.max(0, metrics.contextPercent);
 	const percentText = `${percent.toFixed(1)}%`;
 	const meterWidth = width - visibleWidth(percentText) - 1;
-	const percentage = theme.bold(palette.paint(role, percentText));
+	const gradient = config.sidebarMeters === "gradient";
+	const percentage = theme.bold(
+		gradient
+			? palette.paintColor(gradientRgb(USAGE_GRADIENT, percent / 100), role, percentText)
+			: palette.paint(role, percentText),
+	);
+	const meter: MeterOptions = gradient
+		? {
+				fraction: percent / 100,
+				style: config.sidebarStyle,
+				gradient: USAGE_GRADIENT,
+				track: "ghost",
+				shape: "half",
+			}
+		: { fraction: percent / 100, style: config.sidebarStyle };
 	const windowText = metrics.contextWindow > 0 ? formatTokens(metrics.contextWindow) : PLACEHOLDER;
 	return {
 		summary: palette.paint("muted", `${formatTokens(metrics.contextTokens)} of ${windowText}`),
 		compactSummary: palette.paint("muted", `${formatTokens(metrics.contextTokens)}/${windowText}`),
-		rows: [
-			meterWidth >= 4
-				? `${progressMeter(percent, meterWidth, palette, role, config.sidebarStyle)} ${percentage}`
-				: percentage,
-		],
+		rows: [meterWidth >= 4 ? `${progressMeter(meter, meterWidth, palette, role)} ${percentage}` : percentage],
 	};
 }
 
@@ -550,7 +688,12 @@ function prefillRows(
 	const percentText = config.prefillViews.includes("percent") ? `${Math.round(prefill.percent * 100)}%` : "";
 	const percentWidth = percentText ? visibleWidth(percentText) : 0;
 	const meterWidth = Math.max(0, width - percentWidth - (percentText ? 1 : 0));
-	const meter = progressMeter(prefill.percent * 100, meterWidth, palette, "working", config.sidebarStyle);
+	const meter = progressMeter(
+		{ fraction: prefill.percent, style: config.sidebarStyle },
+		meterWidth,
+		palette,
+		"working",
+	);
 	const percentage = theme.bold(palette.paint("working", percentText));
 	return [
 		percentText && meterWidth > 0 ? `${meter} ${percentage}` : percentText || meter,
@@ -1515,30 +1658,82 @@ export function renderSidebarLines(
 		const panel = contributed.get(entry.id);
 		if (!panel) continue;
 		availableVisible = true;
-		const metered = panel.keyValues?.filter((row) => row.progress !== undefined) ?? [];
+		const metered = panel.keyValues?.filter((row) => row.progress !== undefined && !row.heading) ?? [];
+		// Value columns align only when every segmented meter row has the same number of columns.
+		const segmentCounts = new Set(
+			metered.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
+		);
+		const segmentWidths =
+			segmentCounts.size === 1
+				? Array.from({ length: [...segmentCounts][0] ?? 0 }, (_, index) =>
+						Math.max(0, ...metered.map((row) => visibleWidth(row.valueSegments?.[index]?.text ?? ""))),
+					)
+				: undefined;
+		// Plain (unmetered, non-heading) rows align their own value columns, separately from meters.
+		const plain = panel.keyValues?.filter((row) => row.progress === undefined && !row.heading) ?? [];
+		const plainCounts = new Set(
+			plain.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
+		);
+		const plainWidths =
+			plainCounts.size === 1 && plain.length > 1
+				? Array.from({ length: [...plainCounts][0] ?? 0 }, (_, index) =>
+						Math.max(0, ...plain.map((row) => visibleWidth(row.valueSegments?.[index]?.text ?? ""))),
+					)
+				: undefined;
+		const segmentsOf = (row: SidebarPanelKeyValueRow, aligned: boolean): Segments | undefined => {
+			if (!row.valueSegments) return undefined;
+			const widths =
+				!aligned || row.heading ? undefined : row.progress !== undefined ? segmentWidths : plainWidths;
+			return {
+				parts: row.valueSegments.map((part) => ({ text: part.text, color: parseHexColor(part.color) })),
+				...(widths && row.valueSegments.length === widths.length ? { widths } : {}),
+			};
+		};
+		const valueWidth = (row: SidebarPanelKeyValueRow) => {
+			const segments = segmentsOf(row, true);
+			return segments ? visibleWidth(alignedSegments(segments)) : visibleWidth(row.value);
+		};
 		const columns = {
 			label: Math.max(0, ...metered.map((row) => visibleWidth(row.label))),
-			value: Math.max(0, ...metered.map((row) => visibleWidth(row.value))),
+			value: Math.max(0, ...metered.map(valueWidth)),
 		};
 		const rows = panel.keyValues?.length
 			? panel.keyValues.map((row) =>
-					labeledRow(
-						row.label,
-						row.value,
-						contentWidth,
-						palette,
-						row.valueRole ?? panel.role ?? "primary",
-						row.labelRole ?? "muted",
-						row.progress === undefined
-							? undefined
-							: {
-									fraction: row.progress,
-									style,
-									...(row.progressGradient ? { gradient: hexStops(row.progressGradient) } : {}),
+					row.heading
+						? headingRow(
+								row.label,
+								row.value,
+								contentWidth,
+								palette,
+								{ label: row.labelRole ?? "muted", value: row.valueRole ?? panel.role ?? "primary" },
+								{
+									label: parseHexColor(row.labelColor),
+									value: parseHexColor(row.valueColor),
+									rule: parseHexColor(row.ruleColor),
 								},
-						{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
-						metered.length > 1 ? columns : undefined,
-					),
+								segmentsOf(row, false),
+							)
+						: labeledRow(
+								row.label,
+								row.value,
+								contentWidth,
+								palette,
+								row.valueRole ?? panel.role ?? "primary",
+								row.labelRole ?? "muted",
+								row.progress === undefined
+									? undefined
+									: {
+											fraction: row.progress,
+											style,
+											...(row.progressGradient ? { gradient: hexStops(row.progressGradient) } : {}),
+											...(row.progressTrack ? { track: row.progressTrack } : {}),
+											...(row.progressShape ? { shape: row.progressShape } : {}),
+											...(row.progressMarker !== undefined ? { marker: row.progressMarker } : {}),
+										},
+								{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
+								metered.length > 1 ? columns : undefined,
+								segmentsOf(row, true),
+							),
 				)
 			: panel.rows
 					.filter((row) => row.text)
@@ -1611,6 +1806,7 @@ function renderSidebarError(error: unknown, width: number, height: number, resiz
 		paint: (_role, text) => text,
 		paintTint: (_role, text) => text,
 		paintColor: (_color, _role, text) => text,
+		paintColors: (_fg, _bg, _role, text) => text,
 	};
 	return renderDock(["Sidebar unavailable", detail], safeWidth, safeHeight, plain, resizing);
 }

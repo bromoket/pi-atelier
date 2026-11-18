@@ -112,7 +112,29 @@ export interface SidebarPanelKeyValueRow {
 	 * color at its own position, so a fuller bar reaches further along the gradient. Invalid lists are ignored.
 	 */
 	progressGradient?: readonly string[];
+	/** `ghost`: the track shows the gradient darkened, so the whole scale stays visible. Needs a gradient. */
+	progressTrack?: "ghost";
+	/** `half`: lower-half blocks in half-cell steps, which keep stacked meters visually apart. */
+	progressShape?: "half";
+	/** Optional tick at this finite fraction (0–1) of the track, e.g. elapsed time in a quota window. */
+	progressMarker?: number;
+	/**
+	 * Optional colored columns of `value`: their texts joined by single spaces must equal `value`, which
+	 * stays the fallback. Atelier right-aligns each column across the panel's meter rows.
+	 */
+	valueSegments?: readonly SidebarPanelTextSegment[];
+	/** Render as a section heading: the label, a rule across the free width, then the value. */
+	heading?: boolean;
+	/** Exact rule color (`#rrggbb`) for a heading row. */
+	ruleColor?: string;
 }
+
+export interface SidebarPanelTextSegment {
+	text: string;
+	color?: string;
+}
+
+const SIDEBAR_PANEL_MAX_SEGMENTS = 6;
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const isHexColor = (value: unknown): value is string => typeof value === "string" && HEX_COLOR.test(value);
@@ -297,6 +319,23 @@ export function normalizeSidebarPanelLayout(
 export const isSidebarPanelTextWithinRawLimit = (value: unknown, maxCodeUnits: number): value is string =>
 	typeof value === "string" && value.length <= maxCodeUnits;
 
+/** Segments survive only when every run is valid and their texts join to the sanitized value. */
+function sanitizeSegments(value: unknown, text: string): { valueSegments?: SidebarPanelTextSegment[] } {
+	if (!Array.isArray(value) || value.length === 0 || value.length > SIDEBAR_PANEL_MAX_SEGMENTS) return {};
+	const segments: SidebarPanelTextSegment[] = [];
+	for (const segment of value) {
+		if (
+			!isRecord(segment) ||
+			!isSidebarPanelTextWithinRawLimit(segment.text, SIDEBAR_PANEL_MAX_RAW_ROW_CODE_UNITS)
+		)
+			return {};
+		const cleaned = sanitizeInline(segment.text);
+		if (!cleaned || (segment.color !== undefined && !isHexColor(segment.color))) return {};
+		segments.push({ text: cleaned, ...colorField("color", segment.color) });
+	}
+	return segments.map((segment) => segment.text).join(" ") === text ? { valueSegments: segments } : {};
+}
+
 function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefined {
 	if (!Array.isArray(value) || value.length === 0 || value.length > SIDEBAR_PANEL_MAX_ROWS) return undefined;
 	const rows: SidebarPanelKeyValueRow[] = [];
@@ -334,6 +373,17 @@ function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefine
 			row.progressGradient.every(isHexColor)
 				? { progressGradient: row.progressGradient.map((stop: string) => stop.toLowerCase()) }
 				: {}),
+			...(row.progressTrack === "ghost" ? { progressTrack: "ghost" as const } : {}),
+			...(row.progressShape === "half" ? { progressShape: "half" as const } : {}),
+			...(typeof row.progressMarker === "number" &&
+			Number.isFinite(row.progressMarker) &&
+			row.progressMarker >= 0 &&
+			row.progressMarker <= 1
+				? { progressMarker: row.progressMarker }
+				: {}),
+			...sanitizeSegments(row.valueSegments, text),
+			...(row.heading === true ? { heading: true } : {}),
+			...colorField("ruleColor", row.ruleColor),
 		});
 	}
 	return rows.length ? rows : undefined;

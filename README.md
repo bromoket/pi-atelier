@@ -323,6 +323,22 @@ hosts ignore the fields.
   progressGradient: ["#00ff00", "#ffff00", "#ff0000"], valueRole: "caution" }
 ```
 
+More optional row fields, each ignored when invalid and by older hosts:
+
+- `progressShape: "half"` draws the meter with lower-half blocks, so stacked meters stay apart.
+- `progressTrack: "ghost"` (with a gradient) shows the whole gradient darkened as the track. A half-height
+  meter over a ghost track blends its boundary cell between fill and track instead of a partial glyph.
+- `progressMarker` (0–1) marks a position on the track, e.g. how much of a quota window has elapsed; on a
+  half-height truecolor meter it is a small cap above the bar that does not interrupt it.
+- `valueSegments: [{ text, color? }]` (up to 6) colors columns of the value; their texts joined by single
+  spaces must equal `value`. Columns are right-aligned across the panel's meter rows, and separately across
+  its plain rows, when those rows share the same number of columns.
+- `heading: true` renders a section heading inside the panel: the label, a rule (`ruleColor`) across the
+  free width, then the value.
+
+User setting `sidebarMeters`: `"classic"` (default) or `"gradient"`, which draws the built-in Context meter
+the same way (green→yellow→red, half height, ghost track, percentage in the gradient color).
+
 - Panel IDs are namespaced (`vendor:name`).
 - New panels start hidden; enable them in **Settings → Sidebar**.
 - Titles and rows are plain text. Terminal sequences are stripped and oversized payloads are rejected (see the exported `SIDEBAR_PANEL_MAX_*` limits).
