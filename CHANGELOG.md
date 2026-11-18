@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (bromoket fork)
+
+- Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). Named truecolor themes only; roles remain the fallback. Color-only row changes now trigger a redraw.
+
 ## 0.22.0 — 2026-11-26
 
 - Merge the Control Center **Settings** list and **Settings → Display** into one **Settings** workspace with four pages: **General** (Font, Atelier footer, Notifications), **Status rail** (preview, Preset, Density, segments), **Sidebar** (Style, Show at startup, Tool list, Prefill progress, panels), and **Session recap** (on or off, and the recap model, picked from a list on the page). Tab and Shift+Tab switch pages, and each page remembers its selection. Wide terminals list the pages on the left; narrow ones show them as tabs. A dot marks a page with unsaved changes.
