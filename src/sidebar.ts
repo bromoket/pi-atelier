@@ -398,6 +398,11 @@ export interface MeterOptions {
 	track?: "ghost";
 	shape?: "half";
 	marker?: number;
+	/**
+	 * `cap` (default): a bright cap at the marker. `lit` (ghost tracks): the track is lit up to the marker,
+	 * and a faint cap shows the marker only where the fill already covers it.
+	 */
+	markerStyle?: "cap" | "lit";
 }
 
 /** Lower-half blocks keep stacked meters apart; the quadrant is the half-cell step without truecolor. */
@@ -411,7 +416,11 @@ const USAGE_GRADIENT: readonly Rgb[] = [
 /** Ghost tracks darken the gradient toward this base. */
 const GHOST_BASE: Rgb = [26, 29, 36];
 const GHOST_STRENGTH = 0.28;
+/** `lit` marker style: track strength up to the marker and after it. */
+const LIT_STRENGTH = 0.55;
+const UNLIT_STRENGTH = 0.18;
 const MARKER_COLOR: Rgb = [214, 218, 226];
+const FAINT_MARKER_COLOR: Rgb = [96, 104, 120];
 /** Eighth steps; the boundary cell blends fill and track colors instead of a partial glyph. */
 const BLEND_STEPS = 8;
 
@@ -443,10 +452,16 @@ function progressMeter(
 		return `${palette.paint(role, fill)}${palette.paint("dim", glyphs.track.repeat(meterWidth - full - (partial ? 1 : 0)))}`;
 	}
 	const trackGlyph = ghostTrack && !half && meter.style === "framed" ? "█" : glyphs.track;
+	const lit = ghostTrack && meter.markerStyle === "lit";
 	let painted = "";
 	for (let cell = 0; cell < meterWidth; cell++) {
 		const color = gradient ? gradientRgb(gradient, (cell + 0.5) / meterWidth) : undefined;
-		const ghost = ghostTrack && color ? mixRgb(color, GHOST_BASE, GHOST_STRENGTH) : undefined;
+		const strength = lit
+			? markerCell >= 0 && cell <= markerCell
+				? LIT_STRENGTH
+				: UNLIT_STRENGTH
+			: GHOST_STRENGTH;
+		const ghost = ghostTrack && color ? mixRgb(color, GHOST_BASE, strength) : undefined;
 		// What this cell shows without a marker: fill, boundary, or track.
 		let glyph: string;
 		let cellColor: Rgb | undefined;
@@ -467,8 +482,11 @@ function progressMeter(
 			cellColor = ghost;
 			cellRole = "dim";
 		}
-		if (cell !== markerCell) {
+		if (cell !== markerCell || (lit && cell >= full)) {
+			// A lit marker inside the track is the lit band's end; it needs no glyph.
 			painted += cellColor ? palette.paintColor(cellColor, cellRole, glyph) : palette.paint(cellRole, glyph);
+		} else if (lit && cellColor) {
+			painted += palette.paintColors(FAINT_MARKER_COLOR, cellColor, "muted", "▀");
 		} else if (half && cellColor && palette.tinted) {
 			// A cap on top of the bar: the upper half is the marker, the lower half keeps the bar's color.
 			painted += palette.paintColors(MARKER_COLOR, cellColor, "muted", "▀");
@@ -1775,6 +1793,7 @@ export function renderSidebarLines(
 											...(row.progressTrack ? { track: row.progressTrack } : {}),
 											...(row.progressShape ? { shape: row.progressShape } : {}),
 											...(row.progressMarker !== undefined ? { marker: row.progressMarker } : {}),
+											...(row.progressMarkerStyle ? { markerStyle: row.progressMarkerStyle } : {}),
 										},
 								{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
 								metered.length > 1 ? columns : undefined,

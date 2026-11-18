@@ -182,6 +182,25 @@ describe("sidebar contribution protocol", () => {
 		]);
 	});
 
+	it("keeps a valid marker style and drops an invalid one", () => {
+		const registry = disposeAfterTest(createSidebarPanelRegistry());
+		registry.handleEvent(
+			registration("vendor", 1, {
+				id: "vendor:limits",
+				title: "Limits",
+				rows: ["fallback"],
+				keyValues: [
+					{ label: "a", value: "1", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "lit" },
+					{ label: "b", value: "2", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "glow" },
+				],
+			}),
+		);
+		expect(registry.get("vendor:limits")?.keyValues).toEqual([
+			{ label: "a", value: "1", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "lit" },
+			{ label: "b", value: "2", progress: 0.5, progressMarker: 0.2 },
+		]);
+	});
+
 	it("detects color-only changes on plain rows", () => {
 		const { events } = eventTransport();
 		const panel = (color: string) => ({

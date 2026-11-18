@@ -330,6 +330,8 @@ More optional row fields, each ignored when invalid and by older hosts:
   meter over a ghost track blends its boundary cell between fill and track instead of a partial glyph.
 - `progressMarker` (0–1) marks a position on the track, e.g. how much of a quota window has elapsed; on a
   half-height truecolor meter it is a small cap above the bar that does not interrupt it.
+  `progressMarkerStyle: "lit"` (with a ghost track) instead lights the track up to the marker and draws a faint
+  cap only where the fill already covers it.
 - `valueSegments: [{ text, color? }]` (up to 6) colors columns of the value; their texts joined by single
   spaces must equal `value`. Columns are right-aligned across the panel's meter rows, and separately across
   its plain rows, when those rows share the same number of columns.

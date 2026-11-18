@@ -118,6 +118,8 @@ export interface SidebarPanelKeyValueRow {
 	progressShape?: "half";
 	/** Optional tick at this finite fraction (0–1) of the track, e.g. elapsed time in a quota window. */
 	progressMarker?: number;
+	/** `lit`: with a ghost track, light the track up to the marker; a faint cap only where the fill covers it. */
+	progressMarkerStyle?: "cap" | "lit";
 	/**
 	 * Optional colored columns of `value`: their texts joined by single spaces must equal `value`, which
 	 * stays the fallback. Atelier right-aligns each column across the panel's meter rows.
@@ -385,6 +387,9 @@ function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefine
 			row.progressMarker >= 0 &&
 			row.progressMarker <= 1
 				? { progressMarker: row.progressMarker }
+				: {}),
+			...(row.progressMarkerStyle === "cap" || row.progressMarkerStyle === "lit"
+				? { progressMarkerStyle: row.progressMarkerStyle }
 				: {}),
 			...sanitizeSegments(row.valueSegments, text),
 			...(row.heading === true ? { heading: true } : {}),
