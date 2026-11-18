@@ -3,6 +3,7 @@
 ## Unreleased (bromoket fork)
 
 - Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). Named truecolor themes only; roles remain the fallback. Color-only row changes now trigger a redraw.
+- Align the meters of a contributed panel: progress rows share label and value columns, so bars start and end together; a row falls back to its own widths when alignment would leave fewer than four meter cells.
 
 ## 0.22.0 — 2026-11-26
 

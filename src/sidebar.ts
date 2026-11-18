@@ -246,12 +246,27 @@ function labeledRow(
 	labelRole: PaletteRole = "muted",
 	progress?: { fraction: number; style: SidebarStyle; gradient?: readonly Rgb[] },
 	colors: { label?: Rgb | undefined; value?: Rgb | undefined } = {},
+	/** Shared label/value widths so a panel's meters start and end in the same columns. */
+	columns?: { label: number; value: number },
 ): string {
 	const left = truncateToWidth(label, Math.min(LABEL_COLUMN_WIDTH, Math.max(0, width - 8)), "…");
 	const right = truncateToWidth(value, Math.max(0, width - visibleWidth(left) - 1), "…");
-	const meterWidth = width - visibleWidth(left) - visibleWidth(right) - 2;
-	const paintedLeft = palette.paintColor(colors.label, labelRole, left);
-	const paintedRight = palette.paintColor(colors.value, role, right);
+	let meterWidth = width - visibleWidth(left) - visibleWidth(right) - 2;
+	let labelPad = "";
+	let valuePad = "";
+	if (progress !== undefined && columns) {
+		const labelColumn = Math.max(visibleWidth(left), Math.min(columns.label, LABEL_COLUMN_WIDTH));
+		const valueColumn = Math.max(visibleWidth(right), columns.value);
+		const aligned = width - labelColumn - valueColumn - 2;
+		// Alignment never costs a usable meter: fall back to the row's own widths when it would.
+		if (aligned >= 4) {
+			labelPad = " ".repeat(labelColumn - visibleWidth(left));
+			valuePad = " ".repeat(valueColumn - visibleWidth(right));
+			meterWidth = aligned;
+		}
+	}
+	const paintedLeft = palette.paintColor(colors.label, labelRole, left) + labelPad;
+	const paintedRight = valuePad + palette.paintColor(colors.value, role, right);
 	if (progress !== undefined && meterWidth >= 4) {
 		return `${paintedLeft} ${progressMeter(progress.fraction * 100, meterWidth, palette, role, progress.style, progress.gradient)} ${paintedRight}`;
 	}
@@ -1500,6 +1515,11 @@ export function renderSidebarLines(
 		const panel = contributed.get(entry.id);
 		if (!panel) continue;
 		availableVisible = true;
+		const metered = panel.keyValues?.filter((row) => row.progress !== undefined) ?? [];
+		const columns = {
+			label: Math.max(0, ...metered.map((row) => visibleWidth(row.label))),
+			value: Math.max(0, ...metered.map((row) => visibleWidth(row.value))),
+		};
 		const rows = panel.keyValues?.length
 			? panel.keyValues.map((row) =>
 					labeledRow(
@@ -1517,6 +1537,7 @@ export function renderSidebarLines(
 									...(row.progressGradient ? { gradient: hexStops(row.progressGradient) } : {}),
 								},
 						{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
+						metered.length > 1 ? columns : undefined,
 					),
 				)
 			: panel.rows
