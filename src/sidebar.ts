@@ -255,6 +255,8 @@ function labeledRow(
 	columns?: { label: number; value: number },
 	/** Colored value columns, padded to shared widths; the plain value is the fallback. */
 	segments?: Segments,
+	/** History drawn in the meter column instead of a bar. */
+	sparkline?: { points: readonly (number | null)[]; gradient?: readonly Rgb[] },
 ): string {
 	const left = truncateToWidth(label, Math.min(LABEL_COLUMN_WIDTH, Math.max(0, width - 8)), "…");
 	const columnText = segments ? alignedSegments(segments) : undefined;
@@ -264,7 +266,7 @@ function labeledRow(
 	let meterWidth = width - visibleWidth(left) - visibleWidth(right) - 2;
 	let labelPad = "";
 	let valuePad = "";
-	if (progress !== undefined && columns) {
+	if ((progress !== undefined || sparkline !== undefined) && columns) {
 		const labelColumn = Math.max(visibleWidth(left), Math.min(columns.label, LABEL_COLUMN_WIDTH));
 		const valueColumn = Math.max(visibleWidth(right), columns.value);
 		const aligned = width - labelColumn - valueColumn - 2;
@@ -281,6 +283,9 @@ function labeledRow(
 		(segmented && segments
 			? paintSegments(segments, palette, colors.value, role)
 			: palette.paintColor(colors.value, role, right));
+	if (sparkline !== undefined && meterWidth >= 4) {
+		return `${paintedLeft} ${sparklineCells(sparkline, meterWidth, palette, role)} ${paintedRight}`;
+	}
 	if (progress !== undefined && meterWidth >= 4) {
 		return `${paintedLeft} ${progressMeter(progress, meterWidth, palette, role)} ${paintedRight}`;
 	}
@@ -342,6 +347,37 @@ function headingRow(
 			: palette.paintColor(colors.value, roles.value, right);
 	const rule = palette.paintColor(colors.rule, "dim", "─".repeat(ruleWidth));
 	return `${palette.paintColor(colors.label, roles.label, left)} ${rule}${right ? ` ${paintedRight}` : ""}`;
+}
+
+const SPARK_GLYPHS = "▁▂▃▄▅▆▇█";
+
+/** Resample to the column width (each cell shows the highest point it covers) and draw by level. */
+function sparklineCells(
+	sparkline: { points: readonly (number | null)[]; gradient?: readonly Rgb[] },
+	width: number,
+	palette: AtelierPalette,
+	role: PaletteRole,
+): string {
+	const { points } = sparkline;
+	const gradient =
+		sparkline.gradient && sparkline.gradient.length >= 2 && palette.tinted ? sparkline.gradient : undefined;
+	let painted = "";
+	for (let cell = 0; cell < width; cell++) {
+		const from = Math.floor((cell * points.length) / width);
+		const to = Math.max(from + 1, Math.floor(((cell + 1) * points.length) / width));
+		const covered = points.slice(from, to).filter((point): point is number => point !== null);
+		if (covered.length === 0) {
+			painted += palette.paint("dim", "·");
+			continue;
+		}
+		const level = Math.max(...covered);
+		const glyph =
+			SPARK_GLYPHS[Math.min(SPARK_GLYPHS.length - 1, Math.round(level * (SPARK_GLYPHS.length - 1)))] ?? "▁";
+		painted += gradient
+			? palette.paintColor(gradientRgb(gradient, level), role, glyph)
+			: palette.paint(role, glyph);
+	}
+	return painted;
 }
 
 /** Validated `#rrggbb` stops to RGB (sanitization already rejected invalid lists). */
@@ -1658,7 +1694,10 @@ export function renderSidebarLines(
 		const panel = contributed.get(entry.id);
 		if (!panel) continue;
 		availableVisible = true;
-		const metered = panel.keyValues?.filter((row) => row.progress !== undefined && !row.heading) ?? [];
+		const metered =
+			panel.keyValues?.filter(
+				(row) => (row.progress !== undefined || row.sparkline !== undefined) && !row.heading,
+			) ?? [];
 		// Value columns align only when every segmented meter row has the same number of columns.
 		const segmentCounts = new Set(
 			metered.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
@@ -1670,7 +1709,10 @@ export function renderSidebarLines(
 					)
 				: undefined;
 		// Plain (unmetered, non-heading) rows align their own value columns, separately from meters.
-		const plain = panel.keyValues?.filter((row) => row.progress === undefined && !row.heading) ?? [];
+		const plain =
+			panel.keyValues?.filter(
+				(row) => row.progress === undefined && row.sparkline === undefined && !row.heading,
+			) ?? [];
 		const plainCounts = new Set(
 			plain.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
 		);
@@ -1683,7 +1725,11 @@ export function renderSidebarLines(
 		const segmentsOf = (row: SidebarPanelKeyValueRow, aligned: boolean): Segments | undefined => {
 			if (!row.valueSegments) return undefined;
 			const widths =
-				!aligned || row.heading ? undefined : row.progress !== undefined ? segmentWidths : plainWidths;
+				!aligned || row.heading
+					? undefined
+					: row.progress !== undefined || row.sparkline !== undefined
+						? segmentWidths
+						: plainWidths;
 			return {
 				parts: row.valueSegments.map((part) => ({ text: part.text, color: parseHexColor(part.color) })),
 				...(widths && row.valueSegments.length === widths.length ? { widths } : {}),
@@ -1733,6 +1779,12 @@ export function renderSidebarLines(
 								{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
 								metered.length > 1 ? columns : undefined,
 								segmentsOf(row, true),
+								row.sparkline
+									? {
+											points: row.sparkline,
+											...(row.progressGradient ? { gradient: hexStops(row.progressGradient) } : {}),
+										}
+									: undefined,
 							),
 				)
 			: panel.rows

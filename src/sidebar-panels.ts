@@ -127,6 +127,11 @@ export interface SidebarPanelKeyValueRow {
 	heading?: boolean;
 	/** Exact rule color (`#rrggbb`) for a heading row. */
 	ruleColor?: string;
+	/**
+	 * Optional history drawn in the meter column instead of a bar: 2–96 values from 0 to 1 (or null for
+	 * no data), oldest first. Colored by level with `progressGradient` on truecolor themes.
+	 */
+	sparkline?: readonly (number | null)[];
 }
 
 export interface SidebarPanelTextSegment {
@@ -383,6 +388,15 @@ function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefine
 				: {}),
 			...sanitizeSegments(row.valueSegments, text),
 			...(row.heading === true ? { heading: true } : {}),
+			...(Array.isArray(row.sparkline) &&
+			row.sparkline.length >= 2 &&
+			row.sparkline.length <= 96 &&
+			row.sparkline.every(
+				(point: unknown) =>
+					point === null || (typeof point === "number" && Number.isFinite(point) && point >= 0 && point <= 1),
+			)
+				? { sparkline: [...row.sparkline] }
+				: {}),
 			...colorField("ruleColor", row.ruleColor),
 		});
 	}

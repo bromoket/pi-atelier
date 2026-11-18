@@ -335,6 +335,8 @@ More optional row fields, each ignored when invalid and by older hosts:
   its plain rows, when those rows share the same number of columns.
 - `heading: true` renders a section heading inside the panel: the label, a rule (`ruleColor`) across the
   free width, then the value.
+- `sparkline: [0–1 | null, …]` (2–96 values, oldest first) draws a history in the meter column instead of a
+  bar, each cell the highest value it covers, colored by level with `progressGradient`; null means no data.
 
 User setting `sidebarMeters`: `"classic"` (default) or `"gradient"`, which draws the built-in Context meter
 the same way (green→yellow→red, half height, ghost track, percentage in the gradient color).
