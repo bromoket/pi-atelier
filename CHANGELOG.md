@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (bromoket fork)
+## 0.22.0-bromo.1 (bromoket fork, rebased on upstream 0.22.0)
 
 - Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). Named truecolor themes only; roles remain the fallback. Color-only row changes now trigger a redraw.
 - Align plain contributed rows per column count, so differently shaped rows in one panel each line up with their own kind.
