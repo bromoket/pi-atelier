@@ -47,6 +47,8 @@ export const DEFAULT_CONFIG: AtelierConfig = {
 	sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 	sidebarStyle: "framed",
 	sidebarMeters: "classic",
+	sidebarAnchor: "top",
+	reserveSidebarToolRows: false,
 	sidebarPanelLayout: cloneLayout(DEFAULT_SIDEBAR_PANEL_LAYOUT),
 	completionNotifications: true,
 	showFooter: true,
@@ -81,6 +83,8 @@ const USER_ONLY_KEYS: ReadonlySet<string> = new Set([
 	"sidebarWidth",
 	"sidebarStyle",
 	"sidebarMeters",
+	"sidebarAnchor",
+	"reserveSidebarToolRows",
 	"completionNotifications",
 	"nerdFont",
 	"showFooter",
@@ -393,6 +397,12 @@ function applyNonDisplay(
 			if (userLayer) config.sidebarMeters = meters;
 		} else warnings.push(invalidEnum("sidebarMeters", meters));
 	}
+	if ("sidebarAnchor" in input) {
+		const anchor = input.sidebarAnchor;
+		if (anchor === "top" || anchor === "bottom") {
+			if (userLayer) config.sidebarAnchor = anchor;
+		} else warnings.push(invalidEnum("sidebarAnchor", anchor));
+	}
 	if ("sidebarWidth" in input) {
 		const width = input.sidebarWidth;
 		if (typeof width !== "number" || !Number.isInteger(width))
@@ -409,6 +419,7 @@ function applyNonDisplay(
 	for (const key of [
 		"showSidebarToolNames",
 		"showSidebarOnStartup",
+		"reserveSidebarToolRows",
 		"completionNotifications",
 		"nerdFont",
 		"showFooter",

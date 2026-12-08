@@ -17,6 +17,8 @@ export type BuiltinSidebarPanelId = (typeof BUILTIN_SIDEBAR_PANEL_IDS)[number];
 export type SidebarStyle = "framed" | "minimal";
 /** `gradient`: built-in usage meters (Context) use a green→yellow→red, half-height bar with a ghost track. */
 export type SidebarMeters = "classic" | "gradient";
+/** Which edge of the viewport the panel stack rests against. */
+export type SidebarAnchor = "top" | "bottom";
 /** Stable namespaced IDs are used by contributed panels. */
 export type ContributedSidebarPanelId = `${string}:${string}`;
 /** Configuration may retain built-ins and unavailable contributed panels. */
@@ -97,6 +99,9 @@ export interface AtelierConfig extends DisplaySettings {
 	sidebarWidth: number;
 	sidebarStyle: SidebarStyle;
 	sidebarMeters: SidebarMeters;
+	sidebarAnchor: SidebarAnchor;
+	/** Activity keeps its tool rows filled with placeholders, so its height holds from run to run. */
+	reserveSidebarToolRows: boolean;
 	sidebarPanelLayout: SidebarPanelLayout;
 	completionNotifications: boolean;
 	showFooter: boolean;
