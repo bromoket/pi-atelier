@@ -95,7 +95,7 @@ describe("sidebar contribution protocol", () => {
 		]);
 	});
 
-	it("keeps valid meter options, value columns and headings; drops invalid ones without losing rows", () => {
+	it("keeps valid meter shape options and drops invalid ones without losing rows", () => {
 		const registry = disposeAfterTest(createSidebarPanelRegistry());
 		registry.handleEvent(
 			registration("vendor", 1, {
@@ -104,68 +104,82 @@ describe("sidebar contribution protocol", () => {
 				rows: ["fallback"],
 				keyValues: [
 					{
-						label: "Claude",
-						value: "⚡1 12m",
-						heading: true,
-						ruleColor: "#D97757",
-						valueSegments: [{ text: "⚡1", color: "#FFD75F" }, { text: "12m" }],
-					},
-					{
 						label: "5h",
-						value: "53% 2h11m",
+						value: "53%",
 						progress: 0.53,
 						progressTrack: "ghost",
 						progressShape: "half",
 						progressMarker: 0.25,
-						valueSegments: [{ text: " 53% ", color: "#ffbf00" }, { text: "2h11m" }],
+						progressMarkerStyle: "lit",
 					},
 					{
 						label: "7d",
-						value: "1% 4d",
+						value: "1%",
 						progress: 0.01,
 						progressTrack: "solid",
 						progressShape: "round",
 						progressMarker: 1.5,
-						heading: "yes",
-						ruleColor: "red",
-						valueSegments: [{ text: "1%" }, { text: "5d" }],
+						progressMarkerStyle: "glow",
 					},
-					{
-						label: "1mo",
-						value: "9% 3d",
-						progressMarker: Number.NaN,
-						valueSegments: [{ text: "9%", color: "#zzzzzz" }, { text: "3d" }],
-					},
-					{ label: "x", value: "y", valueSegments: Array.from({ length: 7 }, () => ({ text: "y" })) },
+					{ label: "1mo", value: "9%", progressMarker: Number.NaN },
+					{ label: "x", value: "y", progressMarker: -0.1, progressMarkerStyle: "cap" },
 				],
 			}),
 		);
 		expect(registry.get("vendor:limits")?.keyValues).toEqual([
 			{
-				label: "Claude",
-				value: "⚡1 12m",
-				heading: true,
-				ruleColor: "#d97757",
-				valueSegments: [{ text: "⚡1", color: "#ffd75f" }, { text: "12m" }],
-			},
-			{
 				label: "5h",
-				value: "53% 2h11m",
+				value: "53%",
 				progress: 0.53,
 				progressTrack: "ghost",
 				progressShape: "half",
 				progressMarker: 0.25,
-				valueSegments: [{ text: "53%", color: "#ffbf00" }, { text: "2h11m" }],
+				progressMarkerStyle: "lit",
 			},
-			{ label: "7d", value: "1% 4d", progress: 0.01 },
-			{ label: "1mo", value: "9% 3d" },
-			{ label: "x", value: "y" },
+			{ label: "7d", value: "1%", progress: 0.01 },
+			{ label: "1mo", value: "9%" },
+			{ label: "x", value: "y", progressMarkerStyle: "cap" },
 		]);
 	});
 
-	it("keeps a valid sparkline and drops invalid ones without losing rows", () => {
+	it("keeps value columns that join to the value and drops invalid ones without losing rows", () => {
+		const registry = disposeAfterTest(createSidebarPanelRegistry());
+		registry.handleEvent(
+			registration("vendor", 1, {
+				id: "vendor:limits",
+				title: "Limits",
+				rows: ["fallback"],
+				keyValues: [
+					{
+						label: "5h",
+						value: "53% 2h11m",
+						valueSegments: [{ text: "53%", color: "#FFBF00" }, { text: "2h11m" }],
+					},
+					{ label: "7d", value: "1% 5d", valueSegments: [{ text: "1%" }, { text: "4d" }] },
+					{ label: "1mo", value: "9% 3d", valueSegments: [{ text: "9%", color: "#zzzzzz" }, { text: "3d" }] },
+					{ label: "x", value: "y", valueSegments: Array.from({ length: 7 }, () => ({ text: "y" })) },
+					{ label: "z", value: "z", valueSegments: [{ text: "" }] },
+				],
+			}),
+		);
+		expect(registry.get("vendor:limits")?.keyValues).toEqual([
+			{
+				label: "5h",
+				value: "53% 2h11m",
+				valueSegments: [{ text: "53%", color: "#ffbf00" }, { text: "2h11m" }],
+			},
+			{ label: "7d", value: "1% 5d" },
+			{ label: "1mo", value: "9% 3d" },
+			{ label: "x", value: "y" },
+			{ label: "z", value: "z" },
+		]);
+	});
+
+	it("keeps headings, rule colors and valid sparklines; drops invalid ones without losing rows", () => {
 		const registry = disposeAfterTest(createSidebarPanelRegistry());
 		const rows = [
+			{ label: "Claude", value: "12m", heading: true, ruleColor: "#D97757" },
+			{ label: "bad", value: "h", heading: "yes", ruleColor: "red" },
 			{ label: "ok", value: "1", sparkline: [null, 0, 0.5, 1] },
 			{ label: "short", value: "2", sparkline: [0.5] },
 			{ label: "range", value: "3", sparkline: [0, 1.2] },
@@ -177,27 +191,10 @@ describe("sidebar contribution protocol", () => {
 			registration("vendor", 1, { id: "vendor:trend", title: "Trend", rows: ["fallback"], keyValues: rows }),
 		);
 		expect(registry.get("vendor:trend")?.keyValues).toEqual([
+			{ label: "Claude", value: "12m", heading: true, ruleColor: "#d97757" },
+			{ label: "bad", value: "h" },
 			{ label: "ok", value: "1", sparkline: [null, 0, 0.5, 1] },
-			...rows.slice(1).map(({ label, value }) => ({ label, value })),
-		]);
-	});
-
-	it("keeps a valid marker style and drops an invalid one", () => {
-		const registry = disposeAfterTest(createSidebarPanelRegistry());
-		registry.handleEvent(
-			registration("vendor", 1, {
-				id: "vendor:limits",
-				title: "Limits",
-				rows: ["fallback"],
-				keyValues: [
-					{ label: "a", value: "1", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "lit" },
-					{ label: "b", value: "2", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "glow" },
-				],
-			}),
-		);
-		expect(registry.get("vendor:limits")?.keyValues).toEqual([
-			{ label: "a", value: "1", progress: 0.5, progressMarker: 0.2, progressMarkerStyle: "lit" },
-			{ label: "b", value: "2", progress: 0.5, progressMarker: 0.2 },
+			...rows.slice(3).map(({ label, value }) => ({ label, value })),
 		]);
 	});
 

@@ -5,19 +5,11 @@
 - Add **Settings → Sidebar → Anchor**. **Bottom** rests the panel stack on the footer, so a growing panel pushes the panels above it up and Context, Changed files, and the panels below Activity stay put. Saved as the user-only `sidebarAnchor` (`"top"` by default) ([#138](https://github.com/michaelmjhhhh/pi-atelier/issues/138)).
 - Add **Settings → Sidebar → Reserve tool rows**. Activity keeps three tool rows, blank when fewer tools are listed and led by a dim `No tools yet` before the first one, plus its First token and Output speed rows before the first run, so its height holds between runs. A short terminal drops the reserved rows before any panel content. Off by default; saved as the user-only `reserveSidebarToolRows` ([#138](https://github.com/michaelmjhhhh/pi-atelier/issues/138)).
 - Show the `performance` segment (TTFT and TPS) in the default **editorial** Status Rail preset. A narrow rail drops it before contributed statuses ([#143](https://github.com/michaelmjhhhh/pi-atelier/issues/143)).
-
-## 0.22.0-bromo.2 (bromoket fork)
-
-- Merge upstream main 6ebcd02 (#141 sidebar anchor + reserved Activity tool rows, #144 response speed in the editorial rail). Conflicts were additive only: both sides add user settings next to each other.
-
-## 0.22.0-bromo.1 (bromoket fork, rebased on upstream 0.22.0)
-
-- Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). Named truecolor themes only; roles remain the fallback. Color-only row changes now trigger a redraw.
-- Align plain contributed rows per column count, so differently shaped rows in one panel each line up with their own kind.
-- Add `progressMarkerStyle: "lit"`: the ghost track is lit up to the marker, with a faint cap only where the fill covers it.
-- Add `sparkline` rows for contributed panels: a history drawn in the meter column, aligned with bars and colored by level.
-- Add rich meter options for contributed rows: `progressShape: "half"`, `progressTrack: "ghost"`, `progressMarker`, aligned colored `valueSegments`, and `heading` rows with `ruleColor`. Built-in meters are unchanged unless the new user setting `sidebarMeters: "gradient"` is chosen, which restyles the Context meter.
-- Align the meters of a contributed panel: progress rows share label and value columns, so bars start and end together; a row falls back to its own widths when alignment would leave fewer than four meter cells.
+- Add optional exact colors to contributed Sidebar panels: `labelColor`/`valueColor` on label/value rows, `color` on plain rows (`#rrggbb`), and `progressGradient` (2–8 stops across the whole bar, each filled cell colored at its position). They apply where Atelier paints its RGB palette (named themes); unnamed themes and `NO_COLOR` keep the roles. Color-only row changes now trigger a redraw ([#145](https://github.com/michaelmjhhhh/pi-atelier/issues/145)).
+- Add optional meter shapes to contributed Sidebar panels: `progressShape: "half"` (lower-half blocks that keep stacked meters apart), `progressTrack: "ghost"` (the darkened gradient as the track), and `progressMarker` (0–1, e.g. elapsed time in a quota window) with `progressMarkerStyle: "cap" | "lit"`. Rows without them render as before ([#145](https://github.com/michaelmjhhhh/pi-atelier/issues/145)).
+- Add optional value columns to contributed Sidebar panels: `valueSegments` (up to six, each with an optional `#rrggbb` color) are right-aligned across a panel's meter rows and across plain rows with the same number of columns. In panels that use them, meters also share label and value widths; other panels keep their layout ([#145](https://github.com/michaelmjhhhh/pi-atelier/issues/145)).
+- Add section headings (`heading: true`, optional `ruleColor`) and sparklines (`sparkline`: 2–96 values from 0 to 1 or `null`, colored by level with `progressGradient`) to contributed Sidebar panels ([#145](https://github.com/michaelmjhhhh/pi-atelier/issues/145)).
+- Add **Settings → Sidebar → Meters**: **Gradient** draws the Context meter as a half-height green→yellow→red bar over a darkened track; **Classic** stays the default. Saved as the user-only `sidebarMeters` ([#145](https://github.com/michaelmjhhhh/pi-atelier/issues/145)).
 
 ## 0.22.0 — 2026-11-26
 

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { parseHexColor } from "./palette.js";
 import { isRecord, sanitizeInline } from "./text.js";
 import type {
 	BuiltinSidebarPanelId,
@@ -92,7 +93,7 @@ export type SidebarPanelRole = (typeof PANEL_ROLE_VALUES)[number];
 export interface SidebarPanelRow {
 	text: string;
 	role?: SidebarPanelRole;
-	/** Optional exact color (`#rrggbb`) where truecolor is available; `role` remains the fallback. */
+	/** Optional exact color (`#rrggbb`) on named themes with color enabled; `role` remains the fallback. */
 	color?: string;
 }
 
@@ -104,7 +105,7 @@ export interface SidebarPanelKeyValueRow {
 	valueRole?: SidebarPanelRole;
 	/** Optional finite fraction from 0 to 1, inclusive. Invalid values are ignored. */
 	progress?: number;
-	/** Optional exact colors (`#rrggbb`) where truecolor is available; the roles remain the fallback. */
+	/** Optional exact colors (`#rrggbb`) on named themes with color enabled; the roles remain the fallback. */
 	labelColor?: string;
 	valueColor?: string;
 	/**
@@ -122,29 +123,30 @@ export interface SidebarPanelKeyValueRow {
 	progressMarkerStyle?: "cap" | "lit";
 	/**
 	 * Optional colored columns of `value`: their texts joined by single spaces must equal `value`, which
-	 * stays the fallback. Atelier right-aligns each column across the panel's meter rows.
+	 * stays the fallback. Atelier right-aligns each column across the panel's meter rows, and across plain
+	 * rows with the same number of columns.
 	 */
 	valueSegments?: readonly SidebarPanelTextSegment[];
 	/** Render as a section heading: the label, a rule across the free width, then the value. */
 	heading?: boolean;
-	/** Exact rule color (`#rrggbb`) for a heading row. */
+	/** Exact rule color (`#rrggbb`) for a heading row; dim otherwise. */
 	ruleColor?: string;
 	/**
 	 * Optional history drawn in the meter column instead of a bar: 2–96 values from 0 to 1 (or null for
-	 * no data), oldest first. Colored by level with `progressGradient` on truecolor themes.
+	 * no data), oldest first. Colored by level with `progressGradient` where exact colors apply.
 	 */
 	sparkline?: readonly (number | null)[];
 }
 
 export interface SidebarPanelTextSegment {
 	text: string;
+	/** Optional exact color (`#rrggbb`); the row's value color or role remains the fallback. */
 	color?: string;
 }
 
 const SIDEBAR_PANEL_MAX_SEGMENTS = 6;
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const isHexColor = (value: unknown): value is string => typeof value === "string" && HEX_COLOR.test(value);
+const isHexColor = (value: unknown): value is string => parseHexColor(value) !== undefined;
 const colorField = <K extends string>(key: K, value: unknown): Partial<Record<K, string>> =>
 	isHexColor(value) ? ({ [key]: value.toLowerCase() } as Record<K, string>) : {};
 
@@ -393,6 +395,7 @@ function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefine
 				: {}),
 			...sanitizeSegments(row.valueSegments, text),
 			...(row.heading === true ? { heading: true } : {}),
+			...colorField("ruleColor", row.ruleColor),
 			...(Array.isArray(row.sparkline) &&
 			row.sparkline.length >= 2 &&
 			row.sparkline.length <= 96 &&
@@ -402,7 +405,6 @@ function sanitizeKeyValues(value: unknown): SidebarPanelKeyValueRow[] | undefine
 			)
 				? { sparkline: [...row.sparkline] }
 				: {}),
-			...colorField("ruleColor", row.ruleColor),
 		});
 	}
 	return rows.length ? rows : undefined;

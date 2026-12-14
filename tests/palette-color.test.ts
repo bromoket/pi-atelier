@@ -22,7 +22,7 @@ describe("contributor colors", () => {
 		expect(gradientRgb(stops, -1)).toEqual([0, 255, 0]);
 	});
 
-	it("paints the exact color on a named truecolor theme, and the role fallback otherwise", () => {
+	it("paints the exact color on a named theme, and the role fallback otherwise", () => {
 		const theme = { name: "dark", fg: (_role: string, text: string) => `<${_role}>${text}` };
 		expect(createPalette(theme, true).paintColor([1, 2, 3], "accent", "x")).toBe(
 			"\u001b[38;2;1;2;3mx\u001b[39m",
@@ -38,5 +38,16 @@ describe("contributor colors", () => {
 		expect(mixRgb([0, 255, 0], [26, 29, 36], 0)).toEqual([26, 29, 36]);
 		expect(mixRgb([0, 255, 0], [26, 29, 36], 1)).toEqual([0, 255, 0]);
 		expect(mixRgb([0, 255, 0], [26, 29, 36], 0.28)).toEqual([19, 92, 26]);
+	});
+
+	it("paints exact foreground and background together, and the role fallback otherwise", () => {
+		const theme = { name: "dark", fg: (role: string, text: string) => `<${role}>${text}` };
+		expect(createPalette(theme, true).paintColors([1, 2, 3], [4, 5, 6], "muted", "x")).toBe(
+			"\u001b[48;2;4;5;6m\u001b[38;2;1;2;3mx\u001b[39m\u001b[49m",
+		);
+		expect(createPalette(theme, false).paintColors([1, 2, 3], [4, 5, 6], "muted", "x")).toBe("<muted>x");
+		expect(createPalette({ fg: theme.fg }, true).paintColors([1, 2, 3], [4, 5, 6], "muted", "x")).toBe(
+			"<muted>x",
+		);
 	});
 });

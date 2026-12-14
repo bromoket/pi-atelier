@@ -89,9 +89,9 @@ export interface AtelierPalette {
 	paint(role: PaletteRole, text: string): string;
 	/** A subdued shade of a role for chrome (panel frames, meter tracks); dim without truecolor. */
 	paintTint(role: PaletteRole, text: string, strength?: number): string;
-	/** An exact color from a contributor, or the role where truecolor themes are unavailable. */
+	/** An exact color from a contributor; the role on unnamed themes and with color disabled. */
 	paintColor(color: Rgb | undefined, fallback: PaletteRole, text: string): string;
-	/** Exact foreground and background (one cell, two colors); the role alone without truecolor themes. */
+	/** Exact foreground and background in one cell; the role alone on unnamed themes and with color disabled. */
 	paintColors(foreground: Rgb, background: Rgb, fallback: PaletteRole, text: string): string;
 }
 
@@ -120,9 +120,7 @@ export function gradientRgb(stops: readonly Rgb[], position: number): Rgb {
 const TINT_BASE: Rgb = [92, 96, 102];
 
 function tintRgb(role: PaletteRole, strength = 0.4): Rgb {
-	const mix = (index: 0 | 1 | 2) =>
-		Math.round(TINT_BASE[index] + (PALETTE_RGB[role][index] - TINT_BASE[index]) * strength);
-	return [mix(0), mix(1), mix(2)];
+	return mixRgb(PALETTE_RGB[role], TINT_BASE, strength);
 }
 
 /** `strength` of `color` over `base`: 0 is the base, 1 is the color. */
@@ -137,24 +135,25 @@ export function paintRgb([red, green, blue]: Rgb, text: string): string {
 
 export function createPalette(theme: PaletteTheme, colorEnabled: boolean): AtelierPalette {
 	const tinted = colorEnabled && Boolean(theme.name);
+	const paint = (role: PaletteRole, text: string): string => {
+		if (!colorEnabled) return theme.fg(NO_COLOR_ROLES.has(role) ? role : "text", text);
+		if (!theme.name) return theme.fg(UNNAMED_THEME[role], text);
+		return paintRgb(PALETTE_RGB[role], text);
+	};
 	return {
 		colorEnabled,
 		tinted,
-		paint(role, text) {
-			if (!colorEnabled) return theme.fg(NO_COLOR_ROLES.has(role) ? role : "text", text);
-			if (!theme.name) return theme.fg(UNNAMED_THEME[role], text);
-			return paintRgb(PALETTE_RGB[role], text);
-		},
+		paint,
 		paintTint(role, text, strength) {
 			if (!tinted) return theme.fg("dim", text);
 			return paintRgb(tintRgb(role, strength), text);
 		},
 		paintColor(color, fallback, text) {
-			if (!color || !tinted) return this.paint(fallback, text);
+			if (!color || !tinted) return paint(fallback, text);
 			return paintRgb(color, text);
 		},
 		paintColors(foreground, background, fallback, text) {
-			if (!tinted) return this.paint(fallback, text);
+			if (!tinted) return paint(fallback, text);
 			const [red, green, blue] = background;
 			return `\u001b[48;2;${red};${green};${blue}m${paintRgb(foreground, text)}\u001b[49m`;
 		},

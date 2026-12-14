@@ -95,6 +95,7 @@ Open `/atelier` or press **F6** to change display settings, control the sidebar,
 - Every panel has the same neutral grey frame; its title and ✦ (in Nerd Font mode, the panel's icon) keep a color of their own. A frame lights up only when its panel needs attention: Activity while the agent works (red on an error), Context past your warning and danger thresholds, Changed files on a merge conflict. Inside the panels, color marks state only. When a run finishes, the Activity frame glows green for three seconds, then returns to grey.
 - **Settings → Sidebar → Style** switches between **Framed** (the default) and **Minimal**: no frames, just quiet headings that take the state color instead. The setting is saved as the user-only `sidebarStyle` (`"framed"` or `"minimal"`).
 - **Settings → Sidebar → Anchor** stacks panels from the **Top** (the default) or rests them on the footer (**Bottom**), so a growing panel pushes the panels above it up instead of moving the ones below it down. Saved as the user-only `sidebarAnchor` (`"top"` or `"bottom"`).
+- **Settings → Sidebar → Meters** keeps the **Classic** bars (the default) or draws the built-in Context meter as a **Gradient**: a half-height green→yellow→red bar over a darkened track, with the percentage in the color of its level (exact colors need a named theme with color enabled; without color it keeps the plain blocks). Saved as the user-only `sidebarMeters` (`"classic"` or `"gradient"`).
 - **Settings → Sidebar → Reserve tool rows** keeps three tool rows in Activity, blank when fewer tools are listed and led by a dim `No tools yet` before the first one, and shows the first-token and output-speed rows before the first run. Activity then keeps the same height between runs instead of dropping back to three rows when a run starts. A short terminal drops the reserved rows before any panel content. Off by default; saved as the user-only `reserveSidebarToolRows`.
 - The TODO panel supports Pi `todo` results and the optional `@juicesharp/rpiv-todo` extension. Atelier does not change `todo` results, so the agent keeps task ids and `list` output.
 
@@ -236,6 +237,7 @@ Project settings override user settings, and session changes override both. Font
   "showSidebarOnStartup": true,
   "sidebarWidth": 44,
   "sidebarStyle": "framed",
+  "sidebarMeters": "classic",
   "sidebarAnchor": "top",
   "reserveSidebarToolRows": false,
   "showSidebarToolNames": false,
@@ -320,34 +322,66 @@ Optional exact colors, for contributors whose meaning is a continuous scale rath
 state: `labelColor` and `valueColor` on label/value rows and `color` on plain rows take a
 `#rrggbb` string; `progressGradient` takes 2–8 `#rrggbb` stops spread evenly across the whole
 bar track, and each filled cell takes the color at its own position, so a fuller bar reaches
-further along the gradient. They apply only on a named theme with truecolor; elsewhere the
-roles are used as before. Invalid colors are ignored without dropping the row, and older
-hosts ignore the fields.
+further along the gradient. They apply wherever Atelier paints its own RGB palette (a named
+theme with color enabled); with an unnamed theme or `NO_COLOR` the roles are used as before.
+Invalid colors are ignored without dropping the row, and older hosts ignore the fields.
 
 ```ts
 { label: "5h", value: "53%", progress: 0.53, valueColor: "#ffbf00",
   progressGradient: ["#00ff00", "#ffff00", "#ff0000"], valueRole: "caution" }
 ```
 
-More optional row fields, each ignored when invalid and by older hosts:
+Optional meter shape, for stacked meters and time-based limits:
 
-- `progressShape: "half"` draws the meter with lower-half blocks, so stacked meters stay apart.
-- `progressTrack: "ghost"` (with a gradient) shows the whole gradient darkened as the track. A half-height
-  meter over a ghost track blends its boundary cell between fill and track instead of a partial glyph.
-- `progressMarker` (0–1) marks a position on the track, e.g. how much of a quota window has elapsed; on a
-  half-height truecolor meter it is a small cap above the bar that does not interrupt it.
-  `progressMarkerStyle: "lit"` (with a ghost track) instead lights the track up to the marker and draws a faint
-  cap only where the fill already covers it.
-- `valueSegments: [{ text, color? }]` (up to 6) colors columns of the value; their texts joined by single
-  spaces must equal `value`. Columns are right-aligned across the panel's meter rows, and across its plain
-  rows that have the same number of columns.
-- `heading: true` renders a section heading inside the panel: the label, a rule (`ruleColor`) across the
-  free width, then the value.
-- `sparkline: [0–1 | null, …]` (2–96 values, oldest first) draws a history in the meter column instead of a
-  bar, each cell the highest value it covers, colored by level with `progressGradient`; null means no data.
+- `progressShape: "half"` draws lower-half blocks in half-cell steps, so meters stacked on
+  consecutive rows stay visually apart.
+- `progressTrack: "ghost"` paints the empty part of the track with the `progressGradient`
+  darkened, so the whole scale stays visible. It needs a gradient and is ignored without one.
+- `progressMarker` (a finite fraction from `0` to `1`) marks a position on the track, such as
+  how much of a quota window has elapsed: a `│` tick, or a two-color cap on half-height gradient
+  meters.
+- `progressMarkerStyle: "lit"` (with a ghost track) lights the track up to the marker instead of
+  drawing a tick, and shows a faint cap only where the fill already covers the marker. The
+  default is `"cap"`.
 
-User setting `sidebarMeters`: `"classic"` (default) or `"gradient"`, which draws the built-in Context meter
-the same way (green→yellow→red, half height, ghost track, percentage in the gradient color).
+Without color (`NO_COLOR`), half-height meters keep the plain filled/empty blocks and every
+marker is a `│` tick. Rows without these fields render exactly as before. Invalid values are ignored without dropping
+the row; older hosts ignore the fields.
+
+```ts
+{ label: "5h", value: "53%", progress: 0.53, progressMarker: 0.25,
+  progressShape: "half", progressTrack: "ghost", progressMarkerStyle: "lit",
+  progressGradient: ["#00ff00", "#ffff00", "#ff0000"] }
+```
+
+Optional value columns: `valueSegments` splits `value` into up to six columns, each with an
+optional `color` (`#rrggbb`; the row's `valueColor` or role is the fallback). Their texts joined
+by single spaces must equal `value`, which stays the fallback for older hosts; otherwise the
+segments are ignored. Atelier right-aligns each column across the panel's meter rows, and across
+plain rows that have the same number of columns. In a panel whose meter rows use value columns,
+the meters also share label and value widths, so they start and end in the same columns; panels
+without `valueSegments` keep their current layout.
+
+```ts
+{ label: "5h", value: "53% 2h11m", progress: 0.53,
+  valueSegments: [{ text: "53%", color: "#ffbf00" }, { text: "2h11m" }] }
+```
+
+Optional structure inside a panel:
+
+- `heading: true` draws the row as a section heading: the label, a rule across the free width,
+  then the value (or its `valueSegments`). `ruleColor` (`#rrggbb`) colors the rule, which is dim
+  otherwise. Headings take no part in meter alignment.
+- `sparkline` (2–96 values from `0` to `1`, or `null` for no data, oldest first) draws a history
+  in the meter column instead of a bar, one level glyph per cell (`·` where there is no data).
+  With `progressGradient`, each cell takes the gradient's color at its level where exact colors
+  apply. Invalid lists are ignored without dropping the row.
+
+```ts
+{ label: "Claude", value: "12m", heading: true, ruleColor: "#d97757" }
+{ label: "5h trend", value: "53%", sparkline: [0.1, 0.2, null, 0.4, 0.53],
+  progressGradient: ["#00ff00", "#ffff00", "#ff0000"] }
+```
 
 - Panel IDs are namespaced (`vendor:name`).
 - New panels start hidden; enable them in **Settings → Sidebar**.

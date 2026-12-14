@@ -310,29 +310,19 @@ function labeledRow(
 type Segments = { parts: readonly { text: string; color?: Rgb | undefined }[]; widths?: readonly number[] };
 
 /** Value columns, each right-aligned to its shared width and separated by one space. */
-function alignedSegments(segments: Segments): string {
-	return segments.parts
-		.map(
-			(part, index) =>
-				" ".repeat(Math.max(0, (segments.widths?.[index] ?? 0) - visibleWidth(part.text))) + part.text,
-		)
-		.join(" ");
-}
-
-function paintSegments(
+function joinSegments(
 	segments: Segments,
-	palette: AtelierPalette,
-	fallback: Rgb | undefined,
-	role: PaletteRole,
+	paint: (part: Segments["parts"][number]) => string = (part) => part.text,
 ): string {
 	return segments.parts
 		.map(
 			(part, index) =>
-				" ".repeat(Math.max(0, (segments.widths?.[index] ?? 0) - visibleWidth(part.text))) +
-				palette.paintColor(part.color ?? fallback, role, part.text),
+				" ".repeat(Math.max(0, (segments.widths?.[index] ?? 0) - visibleWidth(part.text))) + paint(part),
 		)
 		.join(" ");
 }
+
+const alignedSegments = (segments: Segments): string => joinSegments(segments);
 
 /** A section heading: the label, a rule across the free width, then the value. */
 function headingRow(
@@ -391,6 +381,15 @@ function sparklineCells(
 	return painted;
 }
 
+function paintSegments(
+	segments: Segments,
+	palette: AtelierPalette,
+	fallback: Rgb | undefined,
+	role: PaletteRole,
+): string {
+	return joinSegments(segments, (part) => palette.paintColor(part.color ?? fallback, role, part.text));
+}
+
 /** Validated `#rrggbb` stops to RGB (sanitization already rejected invalid lists). */
 function hexStops(stops: readonly string[]): Rgb[] {
 	return stops.map(parseHexColor).filter((stop): stop is Rgb => stop !== undefined);
@@ -416,7 +415,7 @@ export interface MeterOptions {
 	markerStyle?: "cap" | "lit";
 }
 
-/** Lower-half blocks keep stacked meters apart; the quadrant is the half-cell step without truecolor. */
+/** Lower-half blocks keep stacked meters apart; the quadrant is the half-cell step. */
 const HALF_GLYPHS = { full: "▄", partial: "▖", track: "▄" } as const;
 /** The `gradient` meter scale: green (0 %) through yellow to red (100 %). */
 const USAGE_GRADIENT: readonly Rgb[] = [
@@ -444,8 +443,31 @@ function progressMeter(
 	const percent = meter.fraction * 100;
 	const gradient =
 		meter.gradient && meter.gradient.length >= 2 && palette.tinted ? meter.gradient : undefined;
+	const markerCell =
+		meter.marker === undefined ? -1 : Math.min(meterWidth - 1, Math.floor(meter.marker * meterWidth));
+	if (meter.track === undefined && meter.shape === undefined && markerCell < 0) {
+		// The plain meter (also the gradient one): unchanged for rows without the shape fields.
+		const glyphs = METER_GLYPHS[meter.style];
+		const steps = glyphs.partial.length + 1;
+		const units = Math.min(
+			meterWidth * steps,
+			Math.max(percent > 0 ? 1 : 0, Math.round((percent * meterWidth * steps) / 100)),
+		);
+		const full = Math.floor(units / steps);
+		const partial = units % steps;
+		const fill = glyphs.full.repeat(full) + (partial ? (glyphs.partial[partial - 1] ?? "") : "");
+		const track = palette.paint("dim", glyphs.track.repeat(meterWidth - full - (partial ? 1 : 0)));
+		if (!gradient) return `${palette.paint(role, fill)}${track}`;
+		// Each filled cell takes the color at its own position on the whole track.
+		let painted = "";
+		for (const [cell, glyph] of Array.from(fill).entries()) {
+			painted += palette.paintColor(gradientRgb(gradient, (cell + 0.5) / meterWidth), role, glyph);
+		}
+		return `${painted}${track}`;
+	}
 	const ghostTrack = gradient !== undefined && meter.track === "ghost";
-	const half = meter.shape === "half";
+	// Half blocks tell fill from track by color alone, so without color the meter keeps its plain blocks.
+	const half = meter.shape === "half" && palette.colorEnabled;
 	const glyphs = half ? HALF_GLYPHS : METER_GLYPHS[meter.style];
 	// A half-height meter over a ghost track blends its boundary cell; other meters use partial glyphs.
 	const blended = half && ghostTrack;
@@ -456,22 +478,13 @@ function progressMeter(
 	);
 	const full = Math.floor(units / steps);
 	const partial = units % steps;
-	const markerCell =
-		meter.marker === undefined ? -1 : Math.min(meterWidth - 1, Math.floor(meter.marker * meterWidth));
-	if (!gradient && markerCell < 0 && meter.shape === undefined) {
-		const fill = glyphs.full.repeat(full) + (partial ? (glyphs.partial[partial - 1] ?? "") : "");
-		return `${palette.paint(role, fill)}${palette.paint("dim", glyphs.track.repeat(meterWidth - full - (partial ? 1 : 0)))}`;
-	}
 	const trackGlyph = ghostTrack && !half && meter.style === "framed" ? "█" : glyphs.track;
-	const lit = ghostTrack && meter.markerStyle === "lit";
+	// Without a marker there is nothing to light up to, so `lit` keeps the plain ghost track.
+	const lit = ghostTrack && meter.markerStyle === "lit" && markerCell >= 0;
 	let painted = "";
 	for (let cell = 0; cell < meterWidth; cell++) {
 		const color = gradient ? gradientRgb(gradient, (cell + 0.5) / meterWidth) : undefined;
-		const strength = lit
-			? markerCell >= 0 && cell <= markerCell
-				? LIT_STRENGTH
-				: UNLIT_STRENGTH
-			: GHOST_STRENGTH;
+		const strength = lit ? (cell <= markerCell ? LIT_STRENGTH : UNLIT_STRENGTH) : GHOST_STRENGTH;
 		const ghost = ghostTrack && color ? mixRgb(color, GHOST_BASE, strength) : undefined;
 		// What this cell shows without a marker: fill, boundary, or track.
 		let glyph: string;
@@ -1765,12 +1778,11 @@ export function renderSidebarLines(
 						Math.max(0, ...metered.map((row) => visibleWidth(row.valueSegments?.[index]?.text ?? ""))),
 					)
 				: undefined;
-		// Plain (unmetered, non-heading) rows align their own value columns, separately from meters.
+		// Plain (unmetered) rows align per column count: rows with the same number of columns share widths.
 		const plain =
 			panel.keyValues?.filter(
 				(row) => row.progress === undefined && row.sparkline === undefined && !row.heading,
 			) ?? [];
-		// Plain rows align per column count: rows with the same number of value columns share widths.
 		const plainWidthsByCount = new Map<number, number[]>();
 		for (const count of new Set(
 			plain.flatMap((row) => (row.valueSegments ? [row.valueSegments.length] : [])),
@@ -1784,27 +1796,33 @@ export function renderSidebarLines(
 				),
 			);
 		}
-		const segmentsOf = (row: SidebarPanelKeyValueRow, aligned: boolean): Segments | undefined => {
+		const segmentsOf = (row: SidebarPanelKeyValueRow): Segments | undefined => {
 			if (!row.valueSegments) return undefined;
-			const widths =
-				!aligned || row.heading
-					? undefined
-					: row.progress !== undefined || row.sparkline !== undefined
-						? segmentWidths
-						: plainWidthsByCount.get(row.valueSegments.length);
+			const widths = row.heading
+				? undefined
+				: row.progress !== undefined || row.sparkline !== undefined
+					? segmentWidths
+					: plainWidthsByCount.get(row.valueSegments.length);
 			return {
 				parts: row.valueSegments.map((part) => ({ text: part.text, color: parseHexColor(part.color) })),
 				...(widths && row.valueSegments.length === widths.length ? { widths } : {}),
 			};
 		};
-		const valueWidth = (row: SidebarPanelKeyValueRow) => {
-			const segments = segmentsOf(row, true);
-			return segments ? visibleWidth(alignedSegments(segments)) : visibleWidth(row.value);
-		};
-		const columns = {
-			label: Math.max(0, ...metered.map((row) => visibleWidth(row.label))),
-			value: Math.max(0, ...metered.map(valueWidth)),
-		};
+		// Meters share label and value columns only in panels that opt in with value columns, so panels
+		// without `valueSegments` keep their current layout.
+		const columns =
+			metered.length > 1 && metered.some((row) => row.valueSegments)
+				? {
+						label: Math.max(0, ...metered.map((row) => visibleWidth(row.label))),
+						value: Math.max(
+							0,
+							...metered.map((row) => {
+								const segments = segmentsOf(row);
+								return segments ? visibleWidth(alignedSegments(segments)) : visibleWidth(row.value);
+							}),
+						),
+					}
+				: undefined;
 		const rows = panel.keyValues?.length
 			? panel.keyValues.map((row) =>
 					row.heading
@@ -1819,7 +1837,7 @@ export function renderSidebarLines(
 									value: parseHexColor(row.valueColor),
 									rule: parseHexColor(row.ruleColor),
 								},
-								segmentsOf(row, false),
+								segmentsOf(row),
 							)
 						: labeledRow(
 								row.label,
@@ -1840,8 +1858,8 @@ export function renderSidebarLines(
 											...(row.progressMarkerStyle ? { markerStyle: row.progressMarkerStyle } : {}),
 										},
 								{ label: parseHexColor(row.labelColor), value: parseHexColor(row.valueColor) },
-								metered.length > 1 ? columns : undefined,
-								segmentsOf(row, true),
+								columns,
+								segmentsOf(row),
 								row.sparkline
 									? {
 											points: row.sparkline,

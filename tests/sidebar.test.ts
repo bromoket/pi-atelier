@@ -13,6 +13,8 @@ import {
 } from "../src/sidebar.js";
 import { DEFAULT_SIDEBAR_WIDTH } from "../src/split-pane.js";
 import { type AtelierState } from "../src/types.js";
+import { mixRgb, type Rgb } from "../src/palette.js";
+import { type SidebarPanelKeyValueRow } from "../src/sidebar-panels.js";
 
 const stripAnsi = (text: string) => text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "");
 
@@ -1332,5 +1334,269 @@ describe("todos panel", () => {
 		);
 		expect(lines.join("")).not.toContain("[31m");
 		expect(contentRows(lines)).toContain("○ Taskred");
+	});
+});
+
+describe("contributed meter shapes", () => {
+	const onlyLimits = {
+		...DEFAULT_CONFIG,
+		sidebarPanelLayout: [
+			{ id: "vendor:limits" as const, visible: true },
+			...DEFAULT_CONFIG.sidebarPanelLayout.map((entry) => ({ ...entry, visible: false })),
+		],
+	};
+	/** The raw (ANSI) line of a one-row contributed panel, and its text without the frame. */
+	function meterRow(row: Partial<SidebarPanelKeyValueRow>, color = true) {
+		const lines = renderSidebarLines(
+			{
+				...snapshot(),
+				sidebarPanels: [
+					{
+						id: "vendor:limits",
+						title: "Limits",
+						rows: [{ text: "fallback" }],
+						keyValues: [{ label: "5h", value: "50%", ...row }],
+						source: "vendor",
+					},
+				],
+			},
+			onlyLimits,
+			theme,
+			44,
+			30,
+			{ colorEnabled: color, now: 0 },
+		);
+		const raw = lines.find((line) => stripAnsi(line).includes("5h")) ?? "";
+		return { raw, text: contentRows([raw])[0] ?? "" };
+	}
+	const foregrounds = (raw: string): Rgb[] =>
+		[...raw.matchAll(/\u001b\[38;2;(\d+);(\d+);(\d+)m/g)].map((match) => [
+			Number(match[1]),
+			Number(match[2]),
+			Number(match[3]),
+		]);
+	const GREEN = ["#00ff00", "#00ff00"];
+
+	it("leaves rows without shape fields exactly as before", () => {
+		expect(meterRow({ progress: 0.5, progressMarkerStyle: "lit" }).raw).toBe(meterRow({ progress: 0.5 }).raw);
+		expect(meterRow({ progress: 0.5, progressGradient: GREEN }).text).toMatch(/^5h █+[▏▎▍▌▋▊▉]?░+ 50%$/);
+	});
+
+	it("draws half-height meters with lower-half blocks, and plain blocks without color", () => {
+		expect(meterRow({ progress: 0.5, progressShape: "half" }).text).toMatch(/^5h [▄▖]+ 50%$/);
+		expect(meterRow({ progress: 0.5, progressShape: "half" }, false).text).toBe(
+			meterRow({ progress: 0.5 }, false).text,
+		);
+	});
+
+	it("ignores a ghost track without a gradient, and paints the darkened gradient across the track with one", () => {
+		expect(meterRow({ progress: 0.5, progressTrack: "ghost" }).text).toBe(meterRow({ progress: 0.5 }).text);
+		const { raw } = meterRow({ progress: 0.5, progressTrack: "ghost", progressGradient: GREEN });
+		const colors = foregrounds(raw).map((rgb) => rgb.join(","));
+		expect(colors).toContain("0,255,0");
+		expect(colors).toContain(mixRgb([0, 255, 0], [26, 29, 36], 0.28).join(","));
+	});
+
+	it("marks a position with a tick, or a two-color cap on half-height gradient meters", () => {
+		const plain = meterRow({ progress: 0.25, progressMarker: 0.75 }, false).text;
+		expect(plain).toMatch(/^5h █+[▏▎▍▌▋▊▉]?░+│░+ 50%$/);
+		const { raw, text } = meterRow({
+			progress: 0.5,
+			progressMarker: 0.25,
+			progressShape: "half",
+			progressTrack: "ghost",
+			progressGradient: GREEN,
+		});
+		expect(text).toContain("▀");
+		expect(raw).toMatch(/\u001b\[48;2;0;255;0m\u001b\[38;2;214;218;226m▀/);
+	});
+
+	it("lights a ghost track up to a lit marker", () => {
+		const { raw } = meterRow({
+			progress: 0.25,
+			progressMarker: 0.75,
+			progressMarkerStyle: "lit",
+			progressTrack: "ghost",
+			progressGradient: GREEN,
+		});
+		const colors = foregrounds(raw).map((rgb) => rgb.join(","));
+		const lit = mixRgb([0, 255, 0], [26, 29, 36], 0.55).join(",");
+		const unlit = mixRgb([0, 255, 0], [26, 29, 36], 0.18).join(",");
+		expect(colors.indexOf("0,255,0")).toBeLessThan(colors.indexOf(lit));
+		expect(colors.lastIndexOf(lit)).toBeLessThan(colors.indexOf(unlit));
+		expect(
+			meterRow({ progress: 0.25, progressMarker: 0.75, progressMarkerStyle: "lit" }, false).text,
+		).toMatch(/^5h █+[▏▎▍▌▋▊▉]?░+│░+ 50%$/);
+	});
+});
+
+describe("contributed value columns", () => {
+	const onlyLimits = {
+		...DEFAULT_CONFIG,
+		sidebarPanelLayout: [
+			{ id: "vendor:limits" as const, visible: true },
+			...DEFAULT_CONFIG.sidebarPanelLayout.map((entry) => ({ ...entry, visible: false })),
+		],
+	};
+	/** Raw and frameless rows of a contributed panel, keyed by label. */
+	function panelRows(keyValues: SidebarPanelKeyValueRow[], color = false) {
+		const lines = renderSidebarLines(
+			{
+				...snapshot(),
+				sidebarPanels: [
+					{ id: "vendor:limits", title: "Limits", rows: [{ text: "fallback" }], keyValues, source: "vendor" },
+				],
+			},
+			onlyLimits,
+			theme,
+			44,
+			30,
+			{ colorEnabled: color, now: 0 },
+		);
+		return keyValues.map((row) => {
+			const raw = lines.find((line) => contentRows([line])[0]?.startsWith(`${row.label} `)) ?? "";
+			return { raw, text: contentRows([raw])[0] ?? "" };
+		});
+	}
+	const meterStart = (text: string) => text.search(/[█▏▎▍▌▋▊▉░]/);
+
+	it("aligns a panel's meters and value columns when its meter rows use value columns", () => {
+		const [five, seven] = panelRows([
+			{
+				label: "5h",
+				value: "53% 2h11m",
+				progress: 0.53,
+				valueSegments: [{ text: "53%" }, { text: "2h11m" }],
+			},
+			{ label: "weekly", value: "7% 4d", progress: 0.07, valueSegments: [{ text: "7%" }, { text: "4d" }] },
+		]);
+		expect(meterStart(five?.text ?? "")).toBe(meterStart(seven?.text ?? ""));
+		expect(five?.text).toMatch(/ 53% 2h11m$/);
+		expect(seven?.text).toMatch(/  7%    4d$/);
+		expect(five?.text.length).toBe(seven?.text.length);
+	});
+
+	it("keeps the current layout for panels without value columns", () => {
+		const [five, seven] = panelRows([
+			{ label: "5h", value: "53%", progress: 0.53 },
+			{ label: "weekly", value: "7%", progress: 0.07 },
+		]);
+		expect(meterStart(five?.text ?? "")).toBe(3);
+		expect(meterStart(seven?.text ?? "")).toBe(7);
+	});
+
+	it("paints each column in its own color, with the row's value color as the fallback", () => {
+		const [row] = panelRows(
+			[
+				{
+					label: "5h",
+					value: "53% 2h",
+					valueColor: "#010203",
+					valueSegments: [{ text: "53%", color: "#ffbf00" }, { text: "2h" }],
+				},
+			],
+			true,
+		);
+		expect(row?.raw).toContain("\u001b[38;2;255;191;0m53%");
+		expect(row?.raw).toContain("\u001b[38;2;1;2;3m2h");
+	});
+
+	it("aligns plain rows that have the same number of columns", () => {
+		const [a, b, c] = panelRows([
+			{ label: "a", value: "1 abc", valueSegments: [{ text: "1" }, { text: "abc" }] },
+			{ label: "b", value: "100 x", valueSegments: [{ text: "100" }, { text: "x" }] },
+			{ label: "c", value: "single", valueSegments: [{ text: "single" }] },
+		]);
+		expect(a?.text).toMatch(/  1 abc$/);
+		expect(b?.text).toMatch(/100   x$/);
+		expect(c?.text).toMatch(/ single$/);
+	});
+});
+
+describe("contributed headings and sparklines", () => {
+	const onlyLimits = {
+		...DEFAULT_CONFIG,
+		sidebarPanelLayout: [
+			{ id: "vendor:limits" as const, visible: true },
+			...DEFAULT_CONFIG.sidebarPanelLayout.map((entry) => ({ ...entry, visible: false })),
+		],
+	};
+	function panelRows(keyValues: SidebarPanelKeyValueRow[], { color = false, width = 44 } = {}) {
+		const lines = renderSidebarLines(
+			{
+				...snapshot(),
+				sidebarPanels: [
+					{ id: "vendor:limits", title: "Limits", rows: [{ text: "fallback" }], keyValues, source: "vendor" },
+				],
+			},
+			onlyLimits,
+			theme,
+			width,
+			30,
+			{ colorEnabled: color, now: 0 },
+		);
+		return keyValues.map((row) => {
+			const raw = lines.find((line) => contentRows([line])[0]?.startsWith(`${row.label} `)) ?? "";
+			return { raw, text: contentRows([raw])[0] ?? "" };
+		});
+	}
+
+	it("draws a heading as label, rule and value, and leaves it out of meter alignment", () => {
+		const [heading, meter] = panelRows([
+			{ label: "Claude", value: "⚡1 12m", heading: true, valueSegments: [{ text: "⚡1" }, { text: "12m" }] },
+			{ label: "5h", value: "53% 2h", progress: 0.53, valueSegments: [{ text: "53%" }, { text: "2h" }] },
+		]);
+		expect(heading?.text).toMatch(/^Claude ─+ ⚡1 12m$/);
+		expect(meter?.text).toMatch(/^5h █+[▏▎▍▌▋▊▉]?░+ 53% 2h$/);
+	});
+
+	it("paints a heading's rule in its exact color, and truncates the value before the rule when narrow", () => {
+		const [colored] = panelRows([{ label: "Claude", value: "12m", heading: true, ruleColor: "#d97757" }], {
+			color: true,
+		});
+		expect(colored?.raw).toContain("\u001b[38;2;217;119;87m─");
+		const [narrow] = panelRows([{ label: "Claude", value: "a long value", heading: true }], { width: 22 });
+		expect(narrow?.text).toMatch(/^Claude ─+ a long…$/);
+	});
+
+	it("draws a sparkline by level in the meter column, with dots for missing data", () => {
+		const [row] = panelRows([{ label: "trend", value: "40%", sparkline: [0, null, 0.5, 1] }]);
+		const cells = /^trend (\S+) 40%$/.exec(row?.text ?? "")?.[1] ?? "";
+		expect(cells.length).toBeGreaterThanOrEqual(4);
+		expect(cells.startsWith("▁")).toBe(true);
+		expect(cells.endsWith("█")).toBe(true);
+		expect(cells).toContain("·");
+		expect(cells).toMatch(/[▄▅]/);
+	});
+
+	it("colors sparkline cells by level along the gradient where exact colors apply", () => {
+		const [row] = panelRows(
+			[{ label: "trend", value: "1", sparkline: [0, 1], progressGradient: ["#000000", "#ffffff"] }],
+			{ color: true },
+		);
+		expect(row?.raw).toContain("\u001b[38;2;0;0;0m▁");
+		expect(row?.raw).toContain("\u001b[38;2;255;255;255m█");
+	});
+});
+
+describe("sidebar meters setting", () => {
+	const contextRow = (config: typeof DEFAULT_CONFIG, color: boolean) => {
+		const lines = renderSidebarLines(snapshot(), config, theme, 44, 60, { colorEnabled: color, now: 0 });
+		return lines.find((line) => stripAnsi(line).includes("8.1%")) ?? "";
+	};
+
+	it("keeps the classic Context meter by default", () => {
+		expect(DEFAULT_CONFIG.sidebarMeters).toBe("classic");
+		expect(contentRows([contextRow(DEFAULT_CONFIG, true)])[0]).toMatch(/^█*[▏▎▍▌▋▊▉]?░+ 8\.1%$/);
+	});
+
+	it("draws the Context meter as a half-height gradient bar with a level-colored percentage", () => {
+		const gradient = { ...DEFAULT_CONFIG, sidebarMeters: "gradient" as const };
+		const raw = contextRow(gradient, true);
+		expect(contentRows([raw])[0]).toMatch(/^▄+ 8\.1%$/);
+		// 8.1 % on green (0 %) → yellow (50 %): mostly green.
+		expect(raw).toMatch(/\u001b\[38;2;41;255;0m[^\u001b]*8\.1%/);
+		// Without color, half blocks cannot tell fill from track, so the meter keeps its plain blocks.
+		expect(contextRow(gradient, false)).toBe(contextRow(DEFAULT_CONFIG, false));
 	});
 });
